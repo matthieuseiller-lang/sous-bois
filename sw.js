@@ -1,5 +1,5 @@
 // Fonctionnement hors ligne : l'app est gardée en entier, les tuiles déjà vues aussi.
-const V = 'sous-bois-v1', TUILES = 'sous-bois-tuiles', ZONES = 'sous-bois-zones', MAX_TUILES = 1400;
+const V = 'sous-bois-v2', TUILES = 'sous-bois-tuiles', ZONES = 'sous-bois-zones', MAX_TUILES = 1400;
 const APP = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'lib/leaflet.css', 'lib/leaflet.js', 'js/app.js', 'js/alertes.js', 'js/base.js', 'js/biotope.js', 'js/carnet.js', 'js/carte.js', 'js/dessins.js', 'js/especes.js', 'js/fiches.js', 'js/gpx.js', 'js/infos.js', 'js/lieu.js', 'js/outils.js', 'js/sources.js', 'js/zones.js', 'fonts/alegreya-latin-wght-normal.woff2', 'fonts/alegreya-latin-wght-italic.woff2', 'fonts/figtree-latin-wght-normal.woff2', 'icons/icone-192.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(APP.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));

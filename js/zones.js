@@ -17,7 +17,7 @@ export function noterTuile({ foret, relief, roches, pf, pr, pg, espece, mois, me
   const arbres = PEUPLEMENTS.map(p => p.cle === 'hors' ? 0 : espece.arbres[p.cle] ?? 0), lisiere = espece.arbres.lisiere ?? 0;
   const sols = ROCHES.map(r => espece.sol[r.sol] ** .6), voulu = chaleurVoulue(espece, mois);
   const altitudes = new Float32Array(1500); for (let i = 0; i < 1500; i++) altitudes[i] = trapeze(i * 2, espece.alt) ** .8;
-  const pentes = new Float32Array(91); for (let i = 0; i < 91; i++) pentes[i] = facteurPente(i);
+  const pentes = new Float32Array(361); for (let i = 0; i < 361; i++) pentes[i] = facteurPente(i / 4);
   const notes = new Uint8Array(N * N), pas = metres * (1 / pr.k), d = Math.max(1, Math.round(40 / metres * pf.k));
   const f = (x, y) => foret[Math.min(255, Math.max(0, y)) * N + Math.min(255, Math.max(0, x))];
   for (let y = 0, i = 0; y < N; y++) {
@@ -34,7 +34,7 @@ export function noterTuile({ foret, relief, roches, pf, pr, pg, espece, mois, me
       const pente = Math.atan(g) * 57.29578, sud = g ? gn / g * Math.min(1, pente / 25) : 0;
       const expo = 1 - .175 * Math.abs(sud - voulu);
       const gxr = Math.floor(pg.ox + x * pg.k);
-      notes[i] = Math.min(255, 255 * a * h * sols[roches ? roches[gy * N + gxr] : 0] * expo * pentes[pente | 0]);
+      notes[i] = Math.min(255, 255 * a * h * sols[roches ? roches[gy * N + gxr] : 0] * expo * pentes[pente * 4 | 0]);
     }
   }
   return notes;
