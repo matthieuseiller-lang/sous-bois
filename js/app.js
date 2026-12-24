@@ -150,7 +150,11 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 await Carnet.chargerCarnet();
 router(); Alertes.verifier(true);
 if (!etat.accueil) {
-  const d = $('#accueil'); d.innerHTML = `<div class="dessin-accueil">${dessin('cepe-bordeaux', 'Cèpe')}${dessin('girolle', 'Girolle')}${dessin('trompette', 'Trompette de la mort')}</div><h2>Sous-bois</h2><p>Choisir une espèce, repérer les zones orange, puis toucher la carte pour savoir ce que vaut un coin.</p><p>L’app aide à chercher. Elle ne dit jamais si un champignon se mange : ça, c’est l’affaire d’un pharmacien ou d’une association de mycologie.</p><button type="button" class="bouton plein" autofocus>Compris</button>`;
+  const d = $('#accueil'); d.innerHTML = `<div class="dessin-accueil">${dessin('cepe-bordeaux', 'Cèpe')}${dessin('girolle', 'Girolle')}${dessin('trompette', 'Trompette de la mort')}</div><h2 tabindex="-1" autofocus>Sous-bois</h2><p>Choisir une espèce, repérer les zones orange, puis toucher la carte pour savoir ce que vaut un coin.</p><p>L’app aide à chercher. Elle ne dit jamais si un champignon se mange : ça, c’est l’affaire d’un pharmacien ou d’une association de mycologie.</p><button type="button" class="bouton plein">Compris</button>`;
   d.showModal(); $('button', d).onclick = () => { etat.accueil = true; sauver(); d.close(); };
 }
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  const dejaInstallee = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (dejaInstallee) annoncer('Nouvelle version prête', { nom: 'Recharger', faire: () => location.reload() }); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

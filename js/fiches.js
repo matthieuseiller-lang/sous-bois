@@ -57,7 +57,7 @@ export function pageFiche(page, id) {
   Surtout entre ${nb(e.alt[1])} et ${metres(e.alt[2])}.${e.local ? ` À moins de 100 km de Grenoble, la moitié des ${nb(e.local.nb)} relevés précis sont au-dessus de ${metres(e.local.med)}.` : ''}</dd></div>
   <div><dt>${icone('pluie')}Météo de pousse</dt><dd>${m ? `Le plus souvent plus de ${nb(m.p[1])} mm de pluie en 26 jours, et ${nb(m.t[1])} à ${nb(m.t[2])} °C de moyenne sur 20 jours. Mesuré avant ${nb(m.nb)} découvertes vérifiées en France.` : esc(e.pluie)}</dd></div></dl>
   ${e.voisin ? `<p class="encart">${esc(e.voisin)}</p>` : ''}${e.regle ? `<p class="encart">${esc(e.regle)}</p>` : ''}
-  <h2>À quoi il ressemble</h2><dl class="aspect">${e.description.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
+  <h2>Description</h2><dl class="aspect">${e.description.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
   <div class="photos" id="photos"></div>
   <h2>À ne pas confondre</h2><ul class="confusions">${e.confusions.map(c => `<li data-niveau="${c.niveau}"><span class="niveau">${NIVEAU[c.niveau]}</span><b>${esc(c.nom)}</b> <em>${esc(c.latin)}</em><p>${esc(c.signe)}</p></li>`).join('')}</ul>
   <p class="alerte">${icone('danger')}<span>Cette fiche ne suffit pas pour décider de manger un champignon. Au moindre doute, le montrer à un pharmacien ou à une association de mycologie. <a href="#infos">Conseils et numéros d’urgence</a></span></p></div>`;

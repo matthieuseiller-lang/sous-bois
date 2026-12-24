@@ -113,12 +113,14 @@ export async function lireRelief(lat, lon) {
     return { altitude: c, ...relief(n, s, e, o, pas) };
   }
 }
-/** Peuplement au point, et proximité d'une lisière à 40 m près. */
+/** Peuplement au point, et proximité d'une lisière à 40 m près. Hors ligne, se rabat sur des tuiles moins fines. */
 export async function lireForet(lat, lon) {
-  const z = 16, dLat = 40 / 111195, dLon = dLat / Math.cos(lat * Math.PI / 180);
-  const lire = async (a, b) => { const p = position(a, b, z); return PEUPLEMENTS[(await tuileForet(z, p.x, p.y))[p.i]].cle; };
-  const [ici, ...autour] = await Promise.all([lire(lat, lon), lire(lat + dLat, lon), lire(lat - dLat, lon), lire(lat, lon + dLon), lire(lat, lon - dLon)]);
-  return { peuplement: ici, lisiere: ici === 'hors' ? autour.some(c => c !== 'hors') : false };
+  const dLat = 40 / 111195, dLon = dLat / Math.cos(lat * Math.PI / 180);
+  for (const z of [16, 14, 13, 12, 11]) try {
+    const lire = async (a, b) => { const p = position(a, b, z); return PEUPLEMENTS[(await tuileForet(z, p.x, p.y))[p.i]].cle; };
+    const [ici, ...autour] = await Promise.all([lire(lat, lon), lire(lat + dLat, lon), lire(lat - dLat, lon), lire(lat, lon + dLon), lire(lat, lon - dLon)]);
+    return { peuplement: ici, lisiere: ici === 'hors' && autour.some(c => c !== 'hors') };
+  } catch (e) { if (z === 11) throw e; }
 }
 export async function lireRoche(lat, lon) { const p = position(lat, lon, 12); return ROCHES[(await tuileRoche(12, p.x, p.y))[p.i]].cle; }
 

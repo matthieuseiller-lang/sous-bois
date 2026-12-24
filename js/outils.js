@@ -17,12 +17,14 @@ const df = o => new Intl.DateTimeFormat('fr-FR', o);
 const long = df({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), court = df({ day: 'numeric', month: 'short' }), courtAn = df({ day: 'numeric', month: 'short', year: 'numeric' });
 export const dateLongue = j => { const s = long.format(enDate(j)); return s[0].toUpperCase() + s.slice(1); };
 export const dateCourte = j => { const d = enDate(j); return (d.getFullYear() === new Date().getFullYear() ? court : courtAn).format(d); };
+export const jourMois = j => court.format(enDate(j));
 export const jourLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const ilYa = j => { const n = Math.round((enDate(jourLocal()) - enDate(j)) / 864e5); return n <= 0 ? 'aujourd’hui' : n === 1 ? 'hier' : n < 31 ? `il y a ${n} jours` : `le ${dateCourte(j)}`; };
 export const lesCopains = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l[0] || '';
 /** Article et accord selon le nom de l'espèce : « le cèpe », « la girolle », « notée ». */
 const masculin = nom => /^(Cèpe|Pied)/.test(nom);
-export const article = nom => (masculin(nom) ? 'le ' : 'la ') + nom[0].toLowerCase() + nom.slice(1);
+export const minus = nom => nom[0].toLowerCase() + nom.slice(1);
+export const article = nom => (masculin(nom) ? 'le ' : 'la ') + minus(nom);
 export const accord = nom => masculin(nom) ? '' : 'e';
 
 const T = {
@@ -42,6 +44,14 @@ const T = {
   corbeille: '<path d="M4.500 7h15M9 7V4.500h6V7M6.500 7l1 13h9l1-13"/>', info: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.500v.1"/>', danger: '<path d="M12 4 2.800 20h18.400Z"/><path d="M12 10v5M12 17.500v.1"/>', partage: '<path d="M12 15V3.500M8.500 7 12 3.500 15.500 7M6 11H5v9.500h14V11h-1"/>', hors: '<path d="M7 18a4.500 4.500 0 0 1-.500-9A6 6 0 0 1 18 10a4 4 0 0 1 0 8M12 11.500V20M9 17l3 3 3-3"/>'
 };
 export const icone = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${T[n]}</svg>`;
+
+// Typographie : espaces insécables avant : ; ? ! », après «, et entre un nombre et son unité.
+const typo = t => t.replace(/ (?=[:;?!»])/g, '\u00a0').replace(/« /g, '«\u00a0').replace(/(\d) (?=(km|mm|cm|m|g|h|min|°C|jours|mois|litres|heures|minutes)\b|°C|%|\d{3}\b)/g, '$1\u00a0');
+function corriger(n) {
+  if (n.nodeType === 3) { const p = n.parentNode?.nodeName; if (p === 'TEXTAREA' || p === 'STYLE' || p === 'SCRIPT') return; const t = typo(n.data); if (t !== n.data) n.data = t; }
+  else if (n.nodeType === 1 && n.id !== 'carte') n.childNodes.forEach(corriger);
+}
+new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(corriger))).observe(document.documentElement, { childList: true, subtree: true });
 
 let minuteur;
 export function annoncer(texte, action) {

@@ -5,7 +5,7 @@ import { CalqueZones } from './zones.js';
 import { URL_PLAN, wmts, lireHistorique } from './sources.js';
 import { parId } from './especes.js';
 import { dessin } from './dessins.js';
-import { $, etat, sauver, annoncer, dateCourte } from './outils.js';
+import { $, etat, sauver, annoncer, article, dateCourte } from './outils.js';
 
 export let carte;
 const CREDIT_IGN = '© <a href="https://cartes.gouv.fr">IGN</a>';
@@ -57,7 +57,7 @@ export function montrerPoint(lat, lon) {
 export function cacherPoint() { reperePoint?.remove(); reperePoint = null; }
 /** Amène un point dans la partie visible, au-dessus de la feuille ouverte. */
 export function cadrer(lat, lon, z) {
-  const zoom = Math.max(z || 0, carte.getZoom()), large = innerWidth >= 900, p = carte.project([lat, lon], zoom).add(large ? [-210, 0] : [0, innerHeight * .27]);
+  const zoom = Math.max(z || 0, carte.getZoom()), large = innerWidth >= 900, p = carte.project([lat, lon], zoom).add(large ? [210, 0] : [0, innerHeight * .27]);
   carte.setView(carte.unproject(p, zoom), zoom, { animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
 }
 export function montrerSignalements(liste, nouveaux) {
@@ -87,7 +87,7 @@ function majHistorique() {
       const vus = new Map();
       for (const o of h.liste) { const k = `${o.lat.toFixed(4)},${o.lon.toFixed(4)}`, v = vus.get(k); if (v) { v.n++; v.annee = Math.max(v.annee || 0, o.annee || 0); } else vus.set(k, { ...o, n: 1 }); }
       for (const o of vus.values()) L.circle([o.lat, o.lon], { pane: 'historique', radius: Math.min(4000, Math.max(90, o.precision || 1500)), color: '#6b2fa0', weight: 1.2, opacity: .7, fillColor: '#6b2fa0', fillOpacity: Math.min(.3, .07 + o.n * .025) }).bindTooltip(`${o.n} relevé${o.n > 1 ? 's' : ''}${o.annee ? `, dernier en ${o.annee}` : ''}`).addTo(groupes.historique);
-      if (!h.liste.length) annoncer(`Aucun relevé historique de ${e.nom.toLowerCase()} dans cette vue`);
+      if (!h.liste.length) annoncer(`Aucun relevé historique dans cette vue pour ${article(e.nom)}`);
     } catch { dernierHistorique = ''; annoncer('Relevés historiques injoignables pour l’instant'); }
   }, 350);
 }

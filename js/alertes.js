@@ -5,9 +5,9 @@ import { dessin } from './dessins.js';
 import { lireSignalements, lireParMois } from './sources.js';
 import { distance, MOIS } from './biotope.js';
 import { montrerSignalements, positionActuelle, carte } from './carte.js';
-import { $, esc, icone, nb, km, pluriel, accord, dateCourte, ilYa, jourLocal, etat, sauver, annoncer } from './outils.js';
+import { $, esc, icone, nb, km, pluriel, accord, article, lesCopains, dateCourte, ilYa, jourLocal, etat, sauver, annoncer } from './outils.js';
 
-let releves = [], total = 0, nouveaux = new Set(), derniereLecture = 0, erreur = false, lecture = null;
+let releves = [], total = 0, nouveaux = new Set(), derniereLecture = 0, erreur = false, lecture = null, reglagesOuverts = false;
 const ilYaUnAn = () => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); return jourLocal(d); };
 
 /** Lit les signalements de la zone. Les numéros au-dessus du dernier vu sont nouveaux. */
@@ -41,15 +41,15 @@ const RAYONS = [10, 25, 50, 100];
 export function pageAlertes(page) {
   const v = etat.veille, haut = page.scrollTop;
   page.innerHTML = `<header class="tete-page"><h1>Alertes</h1><a class="rond" href="#infos" aria-label="Sécurité, règles et sources">${icone('info')}</a></header>
-  <p class="chapo">Ce que d’autres cueilleurs ont signalé à moins de ${v.rayon} km de ${esc(v.nom)}.</p>
-  <div class="groupe"><span class="etiquette">Rayon</span><div class="segments" role="group" aria-label="Rayon de la zone">${RAYONS.map(r => `<button type="button" data-rayon="${r}" aria-pressed="${r === v.rayon}">${r} km</button>`).join('')}</div></div>
-  <div class="groupe"><span class="etiquette">Centre : ${esc(v.nom)}</span><div class="rangee"><button type="button" class="bouton" data-centre="moi">${icone('viseur')}Ma position</button><button type="button" class="bouton" data-centre="carte">${icone('carte')}Centre de la carte</button></div></div>
-  <div class="groupe"><span class="etiquette">Espèces surveillées${v.especes.length ? '' : ' : toutes'}</span><div class="filtres">${ESPECES.map(e => `<button type="button" data-filtre="${e.id}" aria-pressed="${v.especes.includes(e.id)}">${dessin(e.id, e.nom)}${e.nom}</button>`).join('')}</div></div>
+  <p class="chapo">Ce que d’autres cueilleurs ont signalé à moins de ${v.rayon} km de ${esc(v.nom)}${v.especes.length ? `, pour ${lesCopains(v.especes.map(id => article(parId[id].nom)))}` : ''}.</p>
+  <details class="reglages"${reglagesOuverts ? ' open' : ''}><summary>Modifier la zone et les espèces</summary><div><div class="groupe"><span class="etiquette">Rayon</span><div class="segments" role="group" aria-label="Rayon de la zone">${RAYONS.map(r => `<button type="button" data-rayon="${r}" aria-pressed="${r === v.rayon}">${r} km</button>`).join('')}</div></div>
+  <div class="groupe"><span class="etiquette">Centrer sur</span><div class="rangee"><button type="button" class="bouton" data-centre="moi">${icone('viseur')}Ma position</button><button type="button" class="bouton" data-centre="carte">${icone('carte')}La carte</button></div></div>
+  <div class="groupe"><span class="etiquette">Espèces surveillées${v.especes.length ? '' : ' : toutes'}</span><div class="filtres">${ESPECES.map(e => `<button type="button" data-filtre="${e.id}" aria-pressed="${v.especes.includes(e.id)}">${dessin(e.id, e.nom)}${e.nom}</button>`).join('')}</div></div></div></details>
   <div id="vague"></div>
   <h2>${erreur ? 'Signalements' : derniereLecture ? (nouveaux.size ? pluriel(nouveaux.size, 'nouveau signalement', 'nouveaux signalements') : 'Rien de nouveau depuis la dernière visite') : 'Lecture des signalements…'}</h2>
   ${erreur ? `<p>${navigator.onLine ? 'iNaturalist ne répond pas.' : 'Pas de réseau.'} <button type="button" class="lien" data-relire>Réessayer</button></p>` : liste(v)}
   <p class="note">Source : iNaturalist, douze derniers mois. Les gens publient peu et souvent avec retard, donc l’absence de signalement ne veut pas dire qu’il n’y a rien. L’app vérifie à chaque ouverture ; elle ne peut pas encore prévenir quand elle est fermée.</p>`;
-  page.scrollTop = haut;
+  page.scrollTop = haut; $('.reglages', page).ontoggle = e => { reglagesOuverts = e.target.open; };
   page.onclick = async ev => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.rayon) { v.rayon = +b.dataset.rayon; relire(page); }
@@ -82,7 +82,7 @@ async function vague(v) {
     const max = Math.max(1, ...mois.map(x => x[1])), somme = mois.reduce((s, x) => s + x[1], 0);
     if (!$('#vague') || !somme) return;
     const pic = mois.reduce((a, b) => b[1] > a[1] ? b : a);
-    $('#vague').innerHTML = `<h2>${pluriel(somme, 'signalement')} en un an, le plus en ${MOIS[pic[0]]}</h2><div class="histo">${mois.map(([k, n], i) => `<i${i === 11 ? ' class="ici"' : ''}><em>${n || ''}</em><b style="height:${n / max * 100}%" data-s="3"></b><span>${MOIS[k][0].toUpperCase()}</span></i>`).join('')}</div>`;
+    $('#vague').innerHTML = `<h2>${pluriel(somme, 'signalement')} en un an, le plus en ${MOIS[pic[0]]}</h2><div class="histo">${mois.map(([k, n], i) => `<i${i === 11 ? ' class="ici"' : ''}><em>${n || ''}</em><b style="height:${Math.round(n / max * 92)}px" data-s="${n ? 3 : 0}"></b><span>${MOIS[k][0].toUpperCase()}</span></i>`).join('')}</div>`;
   } catch { /* le graphique est un plus */ }
 }
 /** Fiche d'un signalement, dans la feuille de la carte. */

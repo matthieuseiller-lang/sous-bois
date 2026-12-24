@@ -4,7 +4,7 @@ import { ESPECES, parId } from './especes.js';
 import { dessin } from './dessins.js';
 import * as B from './biotope.js';
 import * as S from './sources.js';
-import { $, esc, icone, nb, dec, coord, metres, duree, etat, lesCopains, article, pluriel, dateCourte } from './outils.js';
+import { esc, icone, nb, dec, coord, metres, duree, etat, lesCopains, article, minus, pluriel, dateCourte, jourMois } from './outils.js';
 
 let demande = 0;
 export let lieuOuvert = null;
@@ -39,8 +39,7 @@ export function rendre(l) {
   const ro = l.roche ? B.roche(l.roche) : null;
   const deja = l.deja ? Object.entries(l.deja).sort((a, b) => b[1] - a[1]) : [];
   const total = deja.reduce((s, d) => s + d[1], 0);
-  const h = `<div class="tete-lieu"><h2>${l.titre ? esc(l.titre) : l.commune ? esc(l.commune.nom) : l.commune === false ? 'Lieu choisi' : 'Lecture du lieu…'}</h2>
-    <p class="doux">${l.commune ? esc(l.titre ? `${l.commune.nom}, ${l.commune.departement}` : l.commune.departement) + ', ' : ''}${coord(l.lat)} N, ${coord(Math.abs(l.lon))} ${l.lon < 0 ? 'O' : 'E'}</p></div>
+  const h = `<h2>${l.titre ? esc(l.titre) : l.commune ? esc(l.commune.nom) : l.commune === false ? 'Lieu choisi' : 'Lecture du lieu…'}</h2><p class="doux">${l.commune ? esc(l.titre ? `${l.commune.nom}, ${l.commune.departement}` : l.commune.departement) + ', ' : ''}${coord(l.lat)} N, ${coord(Math.abs(l.lon))} ${l.lon < 0 ? 'O' : 'E'}</p>
   ${blocVerdict(l, e, note)}
   <div class="rangee"><button type="button" class="bouton plein" data-action="garder-coin">${icone('repere')}Garder ce coin</button><a class="bouton" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${l.lat.toFixed(5)},${l.lon.toFixed(5)}">${icone('route')}Y aller</a></div>
   <ul class="faits">
@@ -49,7 +48,7 @@ export function rendre(l) {
     ${fait('boussole', 'Exposition', r ? B.nomExposition(r.pente, r.exposition) : r === false ? 'Inconnue' : vide, r ? `pente de ${nb(r.pente)}°${r.pente > 35 ? ', terrain raide' : ''}` : '')}
     ${fait('soleil', 'Soleil direct', l.soleil ? (l.soleil.aujourdhui ? duree(l.soleil.aujourdhui) : 'Aucun') + ' aujourd’hui' : l.soleil === false || r === false ? 'Inconnu' : vide, l.soleil ? `${duree(l.soleil.octobre)} mi-octobre${l.soleil.reliefCompris ? ', relief compris' : ''}` : '')}
     ${fait('sol', 'Sous-sol', ro ? esc(ro.nom) : l.roche === false ? 'Inconnu' : vide, ro ? B.TENDANCE[ro.sol] : '')}
-    ${fait('especes', 'Déjà trouvés à 5 km', l.deja ? (total ? pluriel(total, 'relevé') : 'Aucun relevé') : l.deja === false ? 'Inconnu' : vide, deja.length ? esc(deja.slice(0, 3).map(([id, c]) => `${parId[id].nom.toLowerCase()} ${c}`).join(', ')) : '')}
+    ${fait('especes', 'Déjà trouvés à 5 km', l.deja ? (total ? pluriel(total, 'relevé') : 'Aucun relevé') : l.deja === false ? 'Inconnu' : vide, deja.length ? esc(deja.slice(0, 3).map(([id, c]) => `${minus(parId[id].nom)} ${c}`).join(', ')) : '')}
   </ul>
   ${blocPourquoi(l, e, note, mois)}
   ${blocMeteo(l, e)}
@@ -61,12 +60,12 @@ export function rendre(l) {
 
 function blocVerdict(l, e, note) {
   const v = note && B.verdictLieu(note.total), m = momentDuLieu(l, e);
-  const saison = m || { rang: 0, mot: e.saison[new Date().getMonth()] ? 'Météo en lecture…' : 'Hors saison' };
-  const suite = B.prochaineSaison(e, new Date().getMonth());
+  const mois = new Date().getMonth(), saison = m || { rang: 0, mot: !e.saison[mois] ? 'Hors saison' : l.meteo === false || l.relief === false ? 'Météo indisponible' : 'Lecture de la météo' };
+  const suite = B.prochaineSaison(e, mois);
   const neige = l.meteo && l.meteo.neige > .03 ? `${nb(l.meteo.neige * 100)} cm de neige au sol` : '';
   return `<div class="verdict" data-rang="${v ? v.rang : ''}"><div class="vignette teinte-${e.teinte}">${dessin(e.id, e.nom)}</div><div>
     <p class="titre-verdict">${v ? v.mot : 'Analyse en cours…'}</p><p>pour ${article(e.nom)}</p>
-    <p class="moment" data-rang="${neige ? 0 : saison.rang}">${neige ? `${saison.mot}, ${neige}` : saison.mot}${saison.rang < 2 && suite !== null && !B.enSaison(e, new Date().getMonth()) ? `. Prochaine saison en ${B.MOIS[suite]}` : ''}</p></div></div>`;
+    <p class="moment" data-rang="${neige ? 0 : saison.rang}">${neige ? `${saison.mot}, ${neige}` : saison.mot}${saison.rang < 2 && suite !== null && !B.enSaison(e, mois) ? `. Prochaine saison en ${B.MOIS[suite]}` : ''}</p></div></div>`;
 }
 const momentDuLieu = (l, e) => l.meteo ? B.verdictMoment(B.noterMoment(e, l.meteo, l.meteo.aujourdhui)) : e.meteo ? null : B.verdictMoment(B.noterMoment(e, { jours: [new Date().toISOString().slice(0, 10)], t: [], p: [] }, 0));
 
@@ -91,16 +90,16 @@ export function graphiqueMeteo(s, repere) {
   const barres = s.p.map((v, i) => v > .2 ? `<rect x="${(i * pas + 1).toFixed(1)}" y="${(bas - v / max * (bas - 8)).toFixed(1)}" width="${(pas - 2).toFixed(1)}" height="${(v / max * (bas - 8)).toFixed(1)}" rx="1.5" class="${i > repere ? 'prevu' : ''}"/>` : '').join('');
   const pts = s.t.map((t, i) => Number.isFinite(t) ? `${((i + .5) * pas).toFixed(1)},${yT(t).toFixed(1)}` : null).filter(Boolean).join(' ');
   const x = (repere + 1) * pas;
-  return `<svg class="meteo" viewBox="0 0 ${L} ${H}" role="img" aria-label="Pluie par jour et température moyenne, 32 jours passés et 9 jours à venir"><g class="pluie">${barres}</g><polyline class="temp" points="${pts}"/><line x1="0" x2="${L}" y1="${bas}" y2="${bas}" class="axe"/><line x1="${x}" x2="${x}" y1="2" y2="${bas}" class="jour"/><text x="0" y="${H - 6}">${dateCourte(s.jours[0])}</text><text x="${Math.min(x, L - 70)}" y="${H - 6}" text-anchor="middle">aujourd’hui</text><text x="${L}" y="${H - 6}" text-anchor="end">${dateCourte(s.jours[n - 1])}</text></svg>`;
+  return `<svg class="meteo" viewBox="0 0 ${L} ${H}" role="img" aria-label="Pluie par jour et température moyenne, 32 jours passés et 9 jours à venir"><g class="pluie">${barres}</g><polyline class="temp" points="${pts}"/><line x1="0" x2="${L}" y1="${bas}" y2="${bas}" class="axe"/><line x1="${x}" x2="${x}" y1="2" y2="${bas}" class="jour"/><text x="0" y="${H - 6}">${jourMois(s.jours[0])}</text><text x="${x + 4}" y="${H - 6}" text-anchor="end">aujourd’hui</text><text x="${L}" y="${H - 6}" text-anchor="end">${jourMois(s.jours[n - 1])}</text></svg>`;
 }
 function blocMeteo(l, e) {
   if (!l.meteo) return '';
-  const s = l.meteo, m = e.meteo && B.noterMoment(e, s, s.aujourdhui), jours = [];
-  for (let i = s.aujourdhui; i < s.jours.length; i++) { const v = B.noterMoment(e, s, i); jours.push(`<li data-n="${v.total >= .6 ? 3 : v.total >= .3 ? 2 : v.total > .02 ? 1 : 0}" title="${dateCourte(s.jours[i])}"><i style="height:${Math.max(6, v.total * 100)}%"></i><span>${new Date(s.jours[i] + 'T12:00').getDate()}</span></li>`); }
+  const s = l.meteo, m = e.meteo && B.noterMoment(e, s, s.aujourdhui), jours = []; let pic = 0;
+  for (let i = s.aujourdhui; i < s.jours.length; i++) { const v = B.noterMoment(e, s, i); pic = Math.max(pic, v.total); jours.push(`<li data-n="${v.total >= .6 ? 3 : v.total >= .3 ? 2 : v.total > .02 ? 1 : 0}" title="${dateCourte(s.jours[i])}"><i style="height:${Math.max(6, v.total * 100)}%"></i><span>${new Date(s.jours[i] + 'T12:00').getDate()}</span></li>`); }
   return `<h3>Météo sur place</h3>${graphiqueMeteo(s, s.aujourdhui)}
   <p class="legende-meteo"><i class="p"></i>pluie <i class="t"></i>température moyenne</p>
   ${m ? `<p>${nb(m.p26)} mm tombés en 26 jours, ${dec(m.t20)} °C de moyenne sur 20 jours. Avant de vraies découvertes, il y avait le plus souvent plus de ${nb(e.meteo.p[1])} mm et entre ${nb(e.meteo.t[1])} et ${nb(e.meteo.t[2])} °C.</p>` : `<p>${esc(e.pluie)}</p>`}
-  <h4>Indice de pousse, 10 prochains jours</h4><ol class="jours">${jours.join('')}</ol>`;
+  ${pic < .12 ? `<p class="calme">${B.poidsSaison(e, new Date()) < .05 ? 'Hors saison : rien à attendre' : 'Peu de chances'} d’ici au ${jourMois(s.jours[s.jours.length - 1])}.</p>` : `<h4>Indice de pousse, 10 prochains jours</h4><ol class="jours">${jours.join('')}</ol>`}`;
 }
 function blocAutres(l, e) {
   if (!l.relief || !l.foret) return '';

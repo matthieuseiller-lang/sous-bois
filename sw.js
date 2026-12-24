@@ -1,6 +1,6 @@
 // Fonctionnement hors ligne : l'app est gardée en entier, les tuiles déjà vues aussi.
 const V = 'sous-bois-v1', TUILES = 'sous-bois-tuiles', ZONES = 'sous-bois-zones', MAX_TUILES = 1400;
-const APP = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'lib/leaflet.css', 'lib/leaflet.js', 'js/app.js', 'js/alertes.js', 'js/base.js', 'js/biotope.js', 'js/carnet.js', 'js/carte.js', 'js/dessins.js', 'js/especes.js', 'js/fiches.js', 'js/gpx.js', 'js/infos.js', 'js/lieu.js', 'js/outils.js', 'js/sources.js', 'js/zones.js', 'fonts/alegreya-latin-wght-normal.woff2', 'fonts/alegreya-latin-wght-italic.woff2', 'fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2', 'icons/icone-192.png'];
+const APP = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'lib/leaflet.css', 'lib/leaflet.js', 'js/app.js', 'js/alertes.js', 'js/base.js', 'js/biotope.js', 'js/carnet.js', 'js/carte.js', 'js/dessins.js', 'js/especes.js', 'js/fiches.js', 'js/gpx.js', 'js/infos.js', 'js/lieu.js', 'js/outils.js', 'js/sources.js', 'js/zones.js', 'fonts/alegreya-latin-wght-normal.woff2', 'fonts/alegreya-latin-wght-italic.woff2', 'fonts/figtree-latin-wght-normal.woff2', 'icons/icone-192.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(APP.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('sous-bois-v') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -18,12 +18,10 @@ async function tuile(requete) {
   }
   return r;
 }
-/** L'app : réseau d'abord pour avoir la dernière version, copie locale si le réseau ne répond pas en 2,5 s. */
+/** L'app : toujours la copie locale, pour démarrer tout de suite même sans réseau. Une nouvelle version change V. */
 async function app(requete) {
-  const c = await caches.open(V), garde = await c.match(requete, { ignoreSearch: true });
-  const reseau = fetch(requete).then(r => { if (r.ok) c.put(requete, r.clone()); return r; });
-  if (!garde) return reseau;
-  return Promise.race([reseau.catch(() => garde), new Promise(ok => setTimeout(() => ok(garde.clone()), 2500))]);
+  const c = await caches.open(V), garde = await c.match(requete.mode === 'navigate' ? 'index.html' : requete, { ignoreSearch: true });
+  return garde || fetch(requete);
 }
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
