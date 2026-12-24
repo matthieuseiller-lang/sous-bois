@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sous-bois</title>
+<meta name="description" content="Où chercher des champignons, et est-ce que ça pousse en ce moment : carte IGN, arbres, altitude, exposition, météo, signalements et carnet de sorties.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121b16" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sous-bois">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icone-192.png">
+<link rel="apple-touch-icon" href="icons/icone-180.png">
+<link rel="preload" href="fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-page="carte">
+<main id="vue-carte">
+  <div id="carte" role="application" aria-label="Carte. Toucher un endroit pour l’analyser."></div>
+  <button type="button" id="espece" class="verre"></button>
+  <div class="outils verre">
+    <button type="button" id="b-recherche" aria-label="Chercher un lieu"></button>
+    <button type="button" id="b-couches" aria-label="Fond de carte et calques"></button>
+    <button type="button" id="b-position" aria-label="Ma position"></button>
+  </div>
+  <p id="indice-zoom" class="verre" hidden>Zoomer pour voir les zones favorables</p>
+  <div id="en-cours" class="verre" hidden></div>
+</main>
+<section id="page" hidden></section>
+<aside id="feuille" hidden aria-label="Détails">
+  <div class="poignee"><i></i><button type="button" class="rond fermer" aria-label="Fermer"></button></div>
+  <div class="contenu"></div>
+</aside>
+<nav id="onglets" class="verre" aria-label="Navigation"></nav>
+<div id="annonce" role="status" aria-live="polite"></div>
+<dialog id="accueil"></dialog>
+<noscript><p>Sous-bois a besoin de JavaScript pour afficher la carte.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

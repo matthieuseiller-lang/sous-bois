@@ -1,0 +1,64 @@
+// Calque « zones favorables » : note chaque pixel de la carte pour l'espèce choisie,
+// en croisant arbres (IGN), altitude, pente, exposition (relief) et roche (BRGM).
+
+import * as L from '../lib/leaflet.js';
+import { PEUPLEMENTS, ROCHES, SEUIL_BON, SEUIL_CORRECT, trapeze, facteurPente, chaleurVoulue, moisUtile } from './biotope.js';
+import { tuileForet, tuileRelief, tuileRoche } from './sources.js';
+
+const N = 256, Z_FORET = 16, Z_RELIEF = 14, Z_ROCHE = 11;
+/** Tuile parente au zoom zMax au plus : { z, x, y, k (échelle), ox, oy (décalage en pixels) }. */
+function parente(z, x, y, zMax) {
+  const d = Math.max(0, z - zMax), k = 2 ** d;
+  return { z: z - d, x: Math.floor(x / k), y: Math.floor(y / k), k: 1 / k, ox: (x % k) * N / k, oy: (y % k) * N / k };
+}
+
+/** Notes 0-255 d'une tuile. Séparé du dessin pour pouvoir être testé. */
+export function noterTuile({ foret, relief, roches, pf, pr, pg, espece, mois, metres }) {
+  const arbres = PEUPLEMENTS.map(p => p.cle === 'hors' ? 0 : espece.arbres[p.cle] ?? 0), lisiere = espece.arbres.lisiere ?? 0;
+  const sols = ROCHES.map(r => espece.sol[r.sol] ** .6), voulu = chaleurVoulue(espece, mois);
+  const altitudes = new Float32Array(300); for (let i = 0; i < 300; i++) altitudes[i] = trapeze(i * 10, espece.alt) ** .8;
+  const pentes = new Float32Array(91); for (let i = 0; i < 91; i++) pentes[i] = facteurPente(i);
+  const notes = new Uint8Array(N * N), pas = metres * (1 / pr.k), d = Math.max(1, Math.round(40 / metres * pf.k));
+  const f = (x, y) => foret[Math.min(255, Math.max(0, y)) * N + Math.min(255, Math.max(0, x))];
+  for (let y = 0, i = 0; y < N; y++) {
+    const fy = Math.floor(pf.oy + y * pf.k), ry = Math.floor(pr.oy + y * pr.k), gy = Math.floor(pg.oy + y * pg.k);
+    for (let x = 0; x < N; x++, i++) {
+      const fx = Math.floor(pf.ox + x * pf.k), c = foret[fy * N + fx];
+      let a = arbres[c];
+      if (c === 0) { if (!lisiere || !(f(fx - d, fy) || f(fx + d, fy) || f(fx, fy - d) || f(fx, fy + d))) continue; a = lisiere; }
+      if (a < .15) continue;
+      const rx = Math.floor(pr.ox + x * pr.k), z = relief[ry * N + rx], h = altitudes[Math.min(299, Math.max(0, z / 10 | 0))];
+      if (!h) continue;
+      const x0 = Math.max(0, rx - 1), x1 = Math.min(255, rx + 1), y0 = Math.max(0, ry - 1), y1 = Math.min(255, ry + 1);
+      const gx = (relief[ry * N + x1] - relief[ry * N + x0]) / ((x1 - x0) * pas), gn = (relief[y0 * N + rx] - relief[y1 * N + rx]) / ((y1 - y0) * pas), g = Math.hypot(gx, gn);
+      const pente = Math.atan(g) * 57.29578, sud = g ? gn / g * Math.min(1, pente / 25) : 0;
+      const expo = 1 - .175 * Math.abs(sud - voulu);
+      const gxr = Math.floor(pg.ox + x * pg.k);
+      notes[i] = Math.min(255, 255 * a * h * sols[roches ? roches[gy * N + gxr] : 0] * expo * pentes[pente | 0]);
+    }
+  }
+  return notes;
+}
+
+export const CalqueZones = L.GridLayer.extend({
+  options: { minZoom: 11, maxZoom: 18, tileSize: 256, updateWhenZooming: false, keepBuffer: 1, className: 'zones' },
+  initialize(espece, options) { this._espece = espece; L.setOptions(this, options); },
+  choisir(espece) { this._espece = espece; if (this._map) this.redraw(); },
+  createTile(c, fini) {
+    const toile = document.createElement('canvas'); toile.width = toile.height = N;
+    this._peindre(toile, c).then(() => fini(null, toile), e => fini(e, toile));
+    return toile;
+  },
+  async _peindre(toile, { x, y, z }) {
+    const pf = parente(z, x, y, Z_FORET), pr = parente(z, x, y, Z_RELIEF), pg = parente(z, x, y, Z_ROCHE), espece = this._espece;
+    const [foret, relief, roches] = await Promise.all([tuileForet(pf.z, pf.x, pf.y), tuileRelief(pr.z, pr.x, pr.y), tuileRoche(pg.z, pg.x, pg.y).catch(() => null)]);
+    const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / 2 ** z))), metres = 40075016.68 * Math.cos(lat) / 2 ** z / N;
+    const notes = noterTuile({ foret, relief, roches, pf, pr, pg, espece, mois: moisUtile(espece, new Date().getMonth()), metres });
+    const k = toile.getContext('2d'), image = k.createImageData(N, N), p = image.data, bon = SEUIL_BON * 255, correct = SEUIL_CORRECT * 255;
+    for (let i = 0, j = 0; i < notes.length; i++, j += 4) {
+      const n = notes[i]; if (n < correct) continue;
+      if (n >= bon) { p[j] = 232; p[j + 1] = 84; p[j + 2] = 0; p[j + 3] = 172; } else { p[j] = 255; p[j + 1] = 170; p[j + 2] = 20; p[j + 3] = 62 + 90 * (n - correct) / (bon - correct); }
+    }
+    k.putImageData(image, 0, 0);
+  }
+});
