@@ -32,7 +32,10 @@ export function creerCarte(evenements) {
   calqueZones = new CalqueZones(parId[etat.espece], { pane: 'zones' });
   for (const g of ['signalements', 'historique', 'coins', 'sorties']) groupes[g] = L.layerGroup();
   choisirFond(etat.fond); appliquerCalques();
-  carte.on('click', e => surPoint(e.latlng.lat, e.latlng.lng));
+  // Le repère se pose tout de suite, la fiche attend un instant : un double appui sert à zoomer, pas à analyser.
+  let clic = null, ancien = null;
+  carte.on('click', ({ latlng: { lat, lng } }) => { if (!clic) ancien = reperePoint?.getLatLng() || null; clearTimeout(clic); montrerPoint(lat, lng); clic = setTimeout(() => { clic = null; surPoint(lat, lng); }, 220); });
+  carte.on('dblclick', () => { clearTimeout(clic); clic = null; if (ancien) montrerPoint(ancien.lat, ancien.lng); else cacherPoint(); });
   carte.on('moveend', () => { const c = carte.getCenter(); etat.vue = { lat: +c.lat.toFixed(5), lon: +c.lng.toFixed(5), z: carte.getZoom() }; sauver(); majHistorique(); });
   carte.on('zoomend', () => surZoom(carte.getZoom())); surZoom(carte.getZoom());
   return carte;

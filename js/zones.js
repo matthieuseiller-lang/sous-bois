@@ -50,6 +50,10 @@ const TEINTES = (() => {
   return t;
 })();
 
+/** Peint une tuile à la fois et rend la main entre deux : la carte reste fluide sur un téléphone lent. */
+let file = Promise.resolve();
+function aSonTour(faire) { const p = file.then(() => new Promise(r => setTimeout(r))).then(faire); file = p.catch(() => {}); return p; }
+
 export const CalqueZones = L.GridLayer.extend({
   options: { minZoom: 11, maxZoom: 18, tileSize: 256, updateWhenZooming: false, keepBuffer: 1, className: 'zones' },
   initialize(espece, options) { this._espece = espece; L.setOptions(this, options); },
@@ -63,6 +67,8 @@ export const CalqueZones = L.GridLayer.extend({
     let pf = parente(z, x, y, Z_FORET); const pr = parente(z, x, y, Z_RELIEF), pg = parente(z, x, y, Z_ROCHE), espece = this._espece;
     const lireForet = () => tuileForet(pf.z, pf.x, pf.y).catch(e => { if (z <= Z_SECOURS) throw e; pf = parente(z, x, y, Z_SECOURS); return tuileForet(pf.z, pf.x, pf.y); });
     const [foret, relief, roches] = await Promise.all([lireForet(), tuileRelief(pr.z, pr.x, pr.y), tuileRoche(pg.z, pg.x, pg.y).catch(() => null)]);
+    await aSonTour(() => {
+    if (espece !== this._espece || !toile.isConnected) return; // la carte est déjà passée à autre chose
     const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / 2 ** z))), metres = 40075016.68 * Math.cos(lat) / 2 ** z / N;
     const notes = noterTuile({ foret, relief, roches, pf, pr, pg, espece, mois: moisUtile(espece, new Date().getMonth()), metres });
     const k = toile.getContext('2d'), image = k.createImageData(N, N), p = image.data, correct = SEUIL_CORRECT * 255;
@@ -71,5 +77,6 @@ export const CalqueZones = L.GridLayer.extend({
       p[j] = TEINTES[n * 4]; p[j + 1] = TEINTES[n * 4 + 1]; p[j + 2] = TEINTES[n * 4 + 2]; p[j + 3] = TEINTES[n * 4 + 3];
     }
     k.putImageData(image, 0, 0);
+    });
   }
 });

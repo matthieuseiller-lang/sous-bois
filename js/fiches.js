@@ -1,10 +1,10 @@
 // Pages « Espèces » et « Fiche ».
 
-import { ESPECES, parId } from './especes.js';
+import { ESPECES, parId, REFERENCES, RELU } from './especes.js';
 import { dessin } from './dessins.js';
 import * as B from './biotope.js';
 import { lireEtages, lirePhotos } from './sources.js';
-import { $, esc, icone, nb, dec, metres, etat } from './outils.js';
+import { $, esc, icone, nb, metres, etat } from './outils.js';
 
 const L = 'JFMAMJJASOND';
 export const calendrier = (e, mois = new Date().getMonth()) => `<span class="calendrier" role="img" aria-label="Saison : ${B.MOIS.filter((_, i) => e.saison[i] >= 2).join(', ')}">${e.saison.map((s, i) => `<i data-s="${s}"${i === mois ? ' class="ici"' : ''}><b>${L[i]}</b></i>`).join('')}</span>`;
@@ -46,12 +46,13 @@ export function pageFiche(page, id) {
   const m = e.meteo;
   page.innerHTML = `<div class="une teinte-${e.teinte}"><a class="rond verre" href="#especes" aria-label="Retour aux espèces">${icone('retour')}</a><div class="grand">${dessin(e.id, e.nom)}</div></div>
   <div class="fiche"><h1>${e.nom}</h1><p class="latin">${e.latin}</p><p class="chapo">${esc(e.resume)}</p>
+  ${e.danger ? `<p class="alerte">${icone('danger')}<span>${esc(e.danger)}</span></p>` : ''}
   <button type="button" class="bouton plein" data-chercher="${e.id}">${icone('carte')}Voir les zones favorables</button>
   <h2>Quand</h2><div class="histo" role="img" aria-label="Part des relevés par mois">${e.mois.map((v, i) => `<i${i === new Date().getMonth() ? ' class="ici"' : ''}><b style="height:${v / max * 100}%" data-s="${e.saison[i]}"></b><span>${L[i]}</span></i>`).join('')}</div>
   <p class="note">Part des relevés par mois, sur ${nb(e.nb)} relevés ${e.ou} (GBIF)${e.nb < 60 ? '. Peu de données : à prendre comme un ordre d’idée' : ''}.</p>
   <h2>Où chercher</h2>
   <dl class="ou"><div><dt>${icone('arbres')}Arbres copains</dt><dd class="puces">${e.copains.map(c => `<span>${esc(c)}</span>`).join('')}</dd></div>
-  <div><dt>${icone('especes')}Plantes compagnes</dt><dd class="puces">${e.plantes.map(c => `<span>${esc(c)}</span>`).join('')}</dd></div>
+  <div><dt>${icone('especes')}Plantes du même milieu</dt><dd><div class="puces">${e.plantes.map(c => `<span>${esc(c)}</span>`).join('')}</div><p class="note">Elles disent que le sol convient, pas que le champignon est là.</p></dd></div>
   <div><dt>${icone('sol')}Terrain</dt><dd>${esc(e.terrain)}</dd></div><div><dt>${icone('soleil')}Exposition</dt><dd>${esc(e.expo)}</dd></div>
   <div><dt>${icone('altitude')}Altitude</dt><dd><div class="altitudes"><i class="large" style="left:${pct(e.alt[0])};right:calc(100% - ${pct(e.alt[3])})"></i><i class="coeur" style="left:${pct(e.alt[1])};right:calc(100% - ${pct(e.alt[2])})"></i>${e.local ? `<i class="median" style="left:${pct(e.local.med)}"></i>` : ''}</div><div class="echelle"><span>0</span><span>600</span><span>1 200</span><span>1 800</span><span>2 400 m</span></div>
   Surtout entre ${nb(e.alt[1])} et ${metres(e.alt[2])}.${e.local ? ` À moins de 100 km de Grenoble, la moitié des ${nb(e.local.nb)} relevés précis sont au-dessus de ${metres(e.local.med)}.` : ''}</dd></div>
@@ -60,7 +61,11 @@ export function pageFiche(page, id) {
   <h2>Description</h2><dl class="aspect">${e.description.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
   <div class="photos" id="photos"></div>
   <h2>À ne pas confondre</h2><ul class="confusions">${e.confusions.map(c => `<li data-niveau="${c.niveau}"><span class="niveau">${NIVEAU[c.niveau]}</span><b>${esc(c.nom)}</b> <em>${esc(c.latin)}</em><p>${esc(c.signe)}</p></li>`).join('')}</ul>
-  <p class="alerte">${icone('danger')}<span>Cette fiche ne suffit pas pour décider de manger un champignon. Au moindre doute, le montrer à un pharmacien ou à une association de mycologie. <a href="#infos">Conseils et numéros d’urgence</a></span></p></div>`;
+  <p class="note">D’autres confusions sont possibles : cette liste ne les donne pas toutes.</p>
+  <p class="alerte">${icone('danger')}<span>Cette fiche ne suffit pas pour décider de manger un champignon. Au moindre doute, le montrer à un pharmacien ou à une association de mycologie. <a href="#infos">Conseils et numéros d’urgence</a></span></p>
+  <h2>D’où viennent ces infos</h2><ul class="sources">${e.refs.map(r => { const [quoi, nom, lien] = REFERENCES[r]; return `<li>${quoi} : <a href="${lien}" target="_blank" rel="noopener">${esc(nom)}</a></li>`; }).join('')}<li>Mois : relevés GBIF${e.local ? '. Altitudes : relevés iNaturalist' : ''}${e.meteo ? '. Météo de pousse : iNaturalist et Open-Meteo' : ''}</li></ul>
+  ${e.doute ? `<p class="encart"><b>À confirmer.</b> ${esc(e.doute)}</p>` : ''}
+  <p class="note">Relu le ${RELU}. Les plantes sont déduites du type de sol. Tailles et couleurs viennent de la connaissance courante, sans relecture une par une.</p></div>`;
   lirePhotos(e).then(l => { const p = $('#photos', page); if (p && l.length) p.innerHTML = `<div class="bande">${l.map(f => `<a href="${esc(f.lien)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="${esc(e.nom)}, photo iNaturalist" loading="lazy"><small>${esc(f.credit.replace(/, some rights reserved/, ''))}</small></a>`).join('')}</div>`; }, () => {});
 }
 

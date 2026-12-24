@@ -40,6 +40,8 @@ async function garder(cle, dureeMin, faire) {
   try { localStorage.setItem('sb:' + cle, JSON.stringify(o)); } catch { nettoyer(); }
   return v;
 }
+/** Oublie les réponses de plus de deux semaines. */
+setTimeout(() => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('sb:') && !(Date.now() - JSON.parse(localStorage.getItem(k)).t < 14 * 864e5)) localStorage.removeItem(k); } catch { /* rien */ } }, 9000);
 function nettoyer() { try { Object.keys(localStorage).filter(k => k.startsWith('sb:')).forEach(k => localStorage.removeItem(k)); } catch { /* rien */ } }
 
 // ---------- Tuiles lues pixel par pixel ----------
@@ -53,7 +55,7 @@ function memoTuile(cle, faire) {
   return p;
 }
 async function pixels(url) {
-  const r = await fetch(url);
+  const r = await fetch(url, { signal: AbortSignal.timeout?.(12000) }); // un réseau de fond de vallée ne doit pas bloquer la fiche
   if (!r.ok) throw new Error('tuile ' + r.status);
   const image = await createImageBitmap(await r.blob()), c = document.createElement('canvas');
   c.width = c.height = N;
@@ -98,7 +100,7 @@ export function position(lat, lon, z) {
 // ---------- Lecture d'un lieu ----------
 async function altitudes(points) {
   const l = points.map(p => p[1].toFixed(6)).join('|'), a = points.map(p => p[0].toFixed(6)).join('|');
-  const j = await lireJson(`${IGN}/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${l}&lat=${a}&resource=ign_rge_alti_wld&delimiter=|&indent=false&measures=false&zonly=true`, 8000);
+  const j = await lireJson(`${IGN}/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${l}&lat=${a}&resource=ign_rge_alti_wld&delimiter=|&indent=false&measures=false&zonly=true`, 4500, 1); // sinon, le relief de la carte prend le relais
   if (!j.elevations || j.elevations.some(z => z < -1000)) throw new Error('altitude inconnue');
   return j.elevations;
 }
@@ -115,12 +117,12 @@ export async function lireRelief(lat, lon) {
 }
 /** Peuplement au point, et proximité d'une lisière à 40 m près. Hors ligne, se rabat sur des tuiles moins fines. */
 export async function lireForet(lat, lon) {
-  const dLat = 40 / 111195, dLon = dLat / Math.cos(lat * Math.PI / 180);
+  const dLat = 40 / 111195, dLon = dLat / Math.cos(lat * Math.PI / 180), debut = Date.now();
   for (const z of [16, 14, 13, 12, 11]) try {
     const lire = async (a, b) => { const p = position(a, b, z); return PEUPLEMENTS[(await tuileForet(z, p.x, p.y))[p.i]].cle; };
     const [ici, ...autour] = await Promise.all([lire(lat, lon), lire(lat + dLat, lon), lire(lat - dLat, lon), lire(lat, lon + dLon), lire(lat, lon - dLon)]);
     return { peuplement: ici, lisiere: ici === 'hors' && autour.some(c => c !== 'hors') };
-  } catch (e) { if (z === 11) throw e; }
+  } catch (e) { if (z === 11 || Date.now() - debut > 14000) throw e; }
 }
 export async function lireRoche(lat, lon) { const p = position(lat, lon, 12); return ROCHES[(await tuileRoche(12, p.x, p.y))[p.i]].cle; }
 
@@ -173,23 +175,31 @@ export async function meteoDuJour(lat, lon, jour) {
 
 // ---------- Relevés des autres cueilleurs ----------
 const INAT = 'https://api.inaturalist.org/v1';
-export const IDS_INAT = [...new Set(ESPECES.map(e => e.inat))];
+const idsInat = especes => [...new Set(ESPECES.filter(e => !especes?.length || especes.includes(e.id)).map(e => e.inat))];
 const versReleve = o => {
   const e = especeDepuisNom(o.taxon?.name), [lat, lon] = (o.location || '').split(',').map(Number);
   return e && Number.isFinite(lat) ? { id: o.id, espece: e.id, nom: o.taxon.name, jour: o.observed_on, lat, lon, precision: o.positional_accuracy, masque: !!o.obscured, lieu: o.place_guess || '', verifie: o.quality_grade === 'research', auteur: o.user?.login || '', photo: o.photos?.[0]?.url?.replace('square', 'small') || null } : null;
 };
 /** Signalements iNaturalist autour d'un point, du plus récent au plus ancien. */
 export async function lireSignalements({ lat, lon, rayon, especes, depuis, apresId }) {
-  const ids = especes?.length ? [...new Set(ESPECES.filter(e => especes.includes(e.id)).map(e => e.inat))] : IDS_INAT;
-  const q = new URLSearchParams({ taxon_id: ids.join(','), lat: lat.toFixed(4), lng: lon.toFixed(4), radius: rayon, geo: 'true', verifiable: 'true', per_page: '100', order_by: 'observed_on', order: 'desc', locale: 'fr' });
+  const q = new URLSearchParams({ taxon_id: idsInat(especes).join(','), lat: lat.toFixed(4), lng: lon.toFixed(4), radius: rayon, geo: 'true', verifiable: 'true', per_page: '100', order_by: 'observed_on', order: 'desc', locale: 'fr' });
   if (depuis) q.set('d1', depuis);
   if (apresId) q.set('id_above', apresId);
   const j = await lireJson(`${INAT}/observations?${q}`);
   const liste = j.results.map(versReleve).filter(Boolean);
   return { total: j.total_results, liste: especes?.length ? liste.filter(r => especes.includes(r.espece)) : liste };
 }
-export const lireParMois = ({ lat, lon, rayon }, depuis) => garder(`mois:${lat.toFixed(2)},${lon.toFixed(2)},${rayon},${depuis}`, 360, async () =>
-  (await lireJson(`${INAT}/observations/histogram?taxon_id=${IDS_INAT}&lat=${lat.toFixed(4)}&lng=${lon.toFixed(4)}&radius=${rayon}&verifiable=true&date_field=observed&interval=month&d1=${depuis}`)).results.month);
+/** Trouvailles vérifiées et précises (moins de 100 m), pour comparer la carte à la réalité. */
+export async function lireTrouvailles(lat, lon, rayon) {
+  const l = [];
+  for (let page = 1; page <= 3; page++) {
+    const j = await lireJson(`${INAT}/observations?taxon_id=${idsInat()}&lat=${lat}&lng=${lon}&radius=${rayon}&quality_grade=research&acc_below=100&geoprivacy=open&taxon_geoprivacy=open&per_page=200&page=${page}&order_by=id&order=desc`, 20000);
+    l.push(...j.results.map(versReleve).filter(r => r && r.jour && !r.masque && r.precision && r.precision <= 100)); if (page * 200 >= j.total_results) break;
+  }
+  return l;
+}
+export const lireParMois = ({ lat, lon, rayon, especes }, depuis) => garder(`mois:${lat.toFixed(2)},${lon.toFixed(2)},${rayon},${depuis},${especes?.length ? idsInat(especes) : ''}`, 360, async () =>
+  (await lireJson(`${INAT}/observations/histogram?taxon_id=${idsInat(especes)}&lat=${lat.toFixed(4)}&lng=${lon.toFixed(4)}&radius=${rayon}&verifiable=true&date_field=observed&interval=month&d1=${depuis}`)).results.month);
 export const lirePhotos = espece => garder('photos2:' + espece.id, 60 * 24 * 14, async () => {
   const j = await lireJson(`${INAT}/observations?taxon_id=${espece.inat}&quality_grade=research&photos=true&photo_license=cc-by,cc-by-nc,cc0,cc-by-sa,cc-by-nc-sa&order_by=votes&order=desc&per_page=40&place_id=97391`);
   return j.results.filter(o => especeDepuisNom(o.taxon?.name)?.id === espece.id).slice(0, 8).map(o => ({ url: o.photos[0].url.replace('square', 'medium'), credit: o.photos[0].attribution, lien: `https://www.inaturalist.org/observations/${o.id}` }));

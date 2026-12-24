@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as B from '../js/biotope.js';
-import { ESPECES, parId, especeDepuisNom } from '../js/especes.js';
+import { ESPECES, REFERENCES, parId, especeDepuisNom } from '../js/especes.js';
+import { readFileSync } from 'node:fs';
 import { dessinsConnus } from '../js/dessins.js';
 const cles = new Set([...B.PEUPLEMENTS.map(p => p.cle), 'lisiere']);
 test('fiches complètes et cohérentes', () => {
@@ -67,3 +68,10 @@ test('la carte et la fiche d’un lieu donnent la même note', async () => {
   }
   assert.ok(vus > 3000, vus);
 });
+test('chaque fiche cite des sources connues', () => { for (const e of ESPECES) { assert.ok(e.refs.length >= 1, e.id); for (const r of e.refs) { assert.ok(REFERENCES[r], e.id + ' : ' + r); assert.match(REFERENCES[r][2], /^https:\/\//); } } });
+test('sécurité : cuisson des morilles, délai des cortinaires, numéro national', () => {
+  for (const id of ['morille-commune', 'morille-conique']) assert.match(parId[id].danger, /peut tuer.*15 minutes.*20 à 30 minutes/);
+  for (const e of ESPECES) for (const c of e.confusions) if (/^Cortinarius/.test(c.latin)) { assert.equal(c.niveau, 'mortel'); assert.match(c.signe, /4 à 14 jours/, e.id); }
+  const infos = readFileSync(new URL('../js/infos.js', import.meta.url), 'utf8'); assert.match(infos, /tel:0145425959/); assert.match(infos, /plus de 6 heures/);
+});
+test('le mode hors ligne garde tous les modules', () => { const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'); for (const m of app.matchAll(/'\.\/([\w-]+\.js)'/g)) assert.ok(sw.includes(`'js/${m[1]}'`), m[1]); });

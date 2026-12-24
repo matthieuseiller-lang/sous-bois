@@ -13,9 +13,10 @@ export const fermerLieu = () => { demande++; lieuOuvert = null; };
 /** Lit un lieu et remplit la feuille au fur et à mesure que les réponses arrivent. */
 export async function ouvrirLieu(lat, lon, feuille, titre) {
   const n = ++demande, l = lieuOuvert = { lat, lon, titre, commune: null, relief: null, foret: null, roche: null, soleil: null, meteo: null, deja: null, manque: [] };
-  const maj = () => { if (n === demande) feuille(rendre(l)); };
-  maj();
-  const suivre = (nom, p, cle) => p.then(v => { if (n === demande) { l[cle] = v; maj(); } }, () => { if (n === demande) { l.manque.push(nom); l[cle] = l[cle] ?? false; maj(); } });
+  let prevu = 0; // plusieurs réponses arrivent presque ensemble : un seul affichage
+  const maj = () => { if (!prevu) prevu = setTimeout(() => { prevu = 0; if (n === demande) feuille(rendre(l)); }, 40); };
+  feuille(rendre(l));
+  const suivre = (nom, p, cle) => p.then(v => { if (n === demande) { l[cle] = v ?? false; maj(); } }, () => { if (n === demande) { l.manque.push(nom); l[cle] = l[cle] ?? false; maj(); } });
   suivre('la commune', S.lireCommune(lat, lon), 'commune');
   suivre('les relevés voisins', S.lireDejaTrouves(lat, lon), 'deja');
   suivre('le sous-sol', S.lireRoche(lat, lon), 'roche');
@@ -26,8 +27,10 @@ export async function ouvrirLieu(lat, lon, feuille, titre) {
   suivre('la météo', S.lireMeteo(lat, lon, l.relief.altitude), 'meteo');
 }
 
+/** Aucune commune française : pays voisin, mer ou lac. Les cartes de l'IGN et du BRGM n'y disent rien. */
+const dehors = l => l.commune === false && !l.manque.includes('la commune');
 function noter(l, e) {
-  if (!l.relief || !l.foret) return null;
+  if (!l.relief || !l.foret || dehors(l)) return null;
   return B.noterLieu(e, { altitude: l.relief.altitude, pente: l.relief.pente, exposition: l.relief.exposition, peuplement: l.foret.peuplement, lisiere: l.foret.lisiere, roche: l.roche || 'inconnue' }, B.moisUtile(e, new Date().getMonth()));
 }
 const fait = (ic, nom, valeur, detail = '') => `<li>${icone(ic)}<div><span>${nom}</span><b>${valeur}</b>${detail ? `<small>${detail}</small>` : ''}</div></li>`;
@@ -35,7 +38,7 @@ const vide = '<i class="attente"></i>';
 
 export function rendre(l) {
   const e = parId[etat.espece], note = noter(l, e), r = l.relief, mois = new Date().getMonth();
-  const nomForet = l.foret ? (l.foret.peuplement === 'hors' && l.foret.lisiere ? 'Lisière de forêt' : B.nomPeuplement(l.foret.peuplement)) : l.foret === false ? 'Inconnu' : vide;
+  const nomForet = dehors(l) ? 'Inconnu' : l.foret ? (l.foret.peuplement === 'hors' && l.foret.lisiere ? 'Lisière de forêt' : B.nomPeuplement(l.foret.peuplement)) : l.foret === false ? 'Inconnu' : vide;
   const ro = l.roche ? B.roche(l.roche) : null;
   const deja = l.deja ? Object.entries(l.deja).sort((a, b) => b[1] - a[1]) : [];
   const total = deja.reduce((s, d) => s + d[1], 0);
@@ -64,7 +67,7 @@ function blocVerdict(l, e, note) {
   const suite = B.prochaineSaison(e, mois);
   const neige = l.meteo && l.meteo.neige > .03 ? `${nb(l.meteo.neige * 100)} cm de neige au sol` : '';
   return `<div class="verdict" data-rang="${v ? v.rang : ''}"><div class="vignette teinte-${e.teinte}">${dessin(e.id, e.nom)}</div><div>
-    <p class="titre-verdict">${v ? v.mot : 'Analyse en cours…'}</p><p>pour ${article(e.nom)}</p>
+    <p class="titre-verdict">${v ? v.mot : dehors(l) ? 'Hors de France' : l.relief === false || l.foret === false ? 'Pas assez d’informations' : 'Analyse en cours…'}</p><p>${dehors(l) ? 'Pas de note ici : les cartes de forêt et de sous-sol s’arrêtent à la frontière.' : `pour ${article(e.nom)}`}</p>
     <p class="moment" data-rang="${neige ? 0 : saison.rang}">${neige ? `${saison.mot}, ${neige}` : saison.mot}${saison.rang < 2 && suite !== null && !B.enSaison(e, mois) ? `. Prochaine saison en ${B.MOIS[suite]}` : ''}</p></div></div>`;
 }
 const momentDuLieu = (l, e) => l.meteo ? B.verdictMoment(B.noterMoment(e, l.meteo, l.meteo.aujourdhui)) : e.meteo ? null : B.verdictMoment(B.noterMoment(e, { jours: [jourLocal()], t: [], p: [] }, 0));
@@ -102,7 +105,7 @@ function blocMeteo(l, e) {
   ${pic < .12 ? `<p class="calme">${B.poidsSaison(e, new Date()) < .05 ? 'Hors saison : rien à attendre' : 'Peu de chances'} d’ici au ${jourMois(s.jours[s.jours.length - 1])}.</p>` : `<h4>Indice de pousse, 10 prochains jours</h4><ol class="jours">${jours.join('')}</ol>`}`;
 }
 function blocAutres(l, e) {
-  if (!l.relief || !l.foret) return '';
+  if (!l.relief || !l.foret || dehors(l)) return '';
   const mois = new Date().getMonth();
   const liste = ESPECES.filter(x => x !== e).map(x => ({ x, n: noter(l, x).total, d: l.deja?.[x.id] || 0 })).filter(o => o.n >= .18).sort((a, b) => b.n - a.n).slice(0, 6);
   if (!liste.length) return '<h3>Et les autres ?</h3><p>Ce lieu ne ressemble au milieu d’aucune autre espèce suivie.</p>';

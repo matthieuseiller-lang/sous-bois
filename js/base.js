@@ -5,12 +5,16 @@ function ouvrir() {
   return ouverture ??= new Promise((ok, non) => {
     const r = indexedDB.open('sousbois', 1);
     r.onupgradeneeded = () => { const b = r.result; b.createObjectStore('sorties', { keyPath: 'id' }); b.createObjectStore('photos', { keyPath: 'id' }).createIndex('sortie', 'sortie'); b.createObjectStore('coins', { keyPath: 'id' }); b.createObjectStore('divers', { keyPath: 'id' }); };
-    r.onsuccess = () => ok(r.result); r.onerror = () => { ouverture = null; non(r.error); };
+    r.onsuccess = () => { r.result.onclose = () => { ouverture = null; }; ok(r.result); }; r.onerror = () => { ouverture = null; non(r.error); };
   });
 }
-async function faire(table, mode, action) {
+async function faire(table, mode, action, encore = true) {
   const b = await ouvrir();
-  return new Promise((ok, non) => { const t = b.transaction(table, mode), r = action(t.objectStore(table)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => non(t.error); });
+  try { return await new Promise((ok, non) => { const t = b.transaction(table, mode), r = action(t.objectStore(table)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => non(t.error); }); }
+  catch (e) { // l'iPhone coupe parfois la base quand l'app a dormi : on la rouvre une fois
+    if (!encore || !['InvalidStateError', 'UnknownError'].includes(e?.name)) throw e;
+    ouverture = null; return faire(table, mode, action, false);
+  }
 }
 export const tout = table => faire(table, 'readonly', t => t.getAll());
 export const lire = (table, id) => faire(table, 'readonly', t => t.get(id));

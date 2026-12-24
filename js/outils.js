@@ -5,7 +5,9 @@ export const $$ = (s, p = document) => [...p.querySelectorAll(s)];
 const ECH = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ECH[c]);
 
-const nf = (min, max) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: min, maximumFractionDigits: max });
+/** Un formateur coûte cher à créer : il ne l'est qu'au premier usage. */
+const aLaDemande = faire => { let f; return { format: v => (f ??= faire()).format(v) }; };
+const nf = (min, max) => aLaDemande(() => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: min, maximumFractionDigits: max }));
 const n0 = nf(0, 0), n1 = nf(0, 1), n4 = nf(4, 4);
 export const nb = v => n0.format(v), dec = v => n1.format(v), coord = v => n4.format(v);
 export const metres = v => `${nb(v)} m`;
@@ -13,7 +15,7 @@ export const km = m => m < 950 ? `${nb(Math.round(m / 10) * 10)} m` : `${dec(m /
 export const duree = min => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h} h${m ? ' ' + String(m).padStart(2, '0') : ''}` : `${m} min`; };
 export const pluriel = (n, mot, mots = mot + 's') => `${nb(n)} ${n > 1 ? mots : mot}`;
 const enDate = j => typeof j === 'string' ? new Date(j.length === 10 ? j + 'T12:00:00' : j) : new Date(j);
-const df = o => new Intl.DateTimeFormat('fr-FR', o);
+const df = o => aLaDemande(() => new Intl.DateTimeFormat('fr-FR', o));
 const long = df({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), court = df({ day: 'numeric', month: 'short' }), courtAn = df({ day: 'numeric', month: 'short', year: 'numeric' });
 export const dateLongue = j => { const s = long.format(enDate(j)); return s[0].toUpperCase() + s.slice(1); };
 export const dateCourte = j => { const d = enDate(j); return (d.getFullYear() === new Date().getFullYear() ? court : courtAn).format(d); };
@@ -54,12 +56,12 @@ function corriger(n) {
 new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(corriger))).observe(document.documentElement, { childList: true, subtree: true });
 
 let minuteur;
-export function annoncer(texte, action) {
+export function annoncer(texte, action, delai = action ? 7000 : 3600) {
   const a = $('#annonce');
   a.innerHTML = `<span>${esc(texte)}</span>${action ? `<button type="button">${esc(action.nom)}</button>` : ''}`;
   if (action) $('button', a).onclick = () => { a.classList.remove('la'); action.faire(); };
   a.classList.add('la'); clearTimeout(minuteur);
-  minuteur = setTimeout(() => a.classList.remove('la'), action ? 7000 : 3600);
+  minuteur = setTimeout(() => a.classList.remove('la'), delai);
 }
 
 // ---------- Réglages, gardés sur le téléphone ----------

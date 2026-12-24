@@ -12,6 +12,9 @@ import { pageInfos } from './infos.js';
 import { chercherLieu, URL_PLAN, URL_FORET, URL_RELIEF } from './sources.js';
 import { $, $$, esc, icone, etat, sauver, annoncer, nb } from './outils.js';
 
+// Une nouvelle version s'installe toute seule. L'écoute commence tout de suite, pour ne pas rater le moment où elle est prête.
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => annoncer('Nouvelle version prête', { nom: 'Recharger', faire: () => location.reload() }, 12000));
+
 const mois = new Date().getMonth();
 if (!parId[etat.espece]) etat.espece = [...ESPECES].filter(e => !e.id.startsWith('truffe')).sort((a, b) => b.saison[mois] - a.saison[mois])[0].id;
 
@@ -25,7 +28,6 @@ function ouvrir(html, type, { garderDefilement } = {}) {
 }
 function fermer() {
   if (feuille.hidden) return;
-  if (genre === 'coin') { /* les champs se sauvent à la saisie */ }
   feuille.hidden = true; genre = null; feuille.style.transform = ''; document.body.classList.remove('feuille-ouverte'); Lieu.fermerLieu(); Carte.cacherPoint();
   if (/^#(coin|releve)-/.test(location.hash)) history.replaceState(null, '', '#carte');
 }
@@ -62,8 +64,9 @@ contenu.addEventListener('click', async ev => {
     if (genre === 'lieu') { choisirEspece(d.espece); const l = Lieu.lieuOuvert; if (l) { ouvrir(Lieu.rendre(l), 'lieu'); } }
     else choisirEspece(d.espece, true);
   } else if (d.action === 'garder-coin') {
-    const l = Lieu.lieuOuvert; if (!l) return;
-    const c = await Carnet.garderCoin(l, etat.espece); Lieu.fermerLieu(); ouvrir(Carnet.ficheCoin(c), 'coin'); annoncer('Coin gardé sur ce téléphone');
+    const l = Lieu.lieuOuvert; if (!l) return; b.disabled = true;
+    const c = await Carnet.garderCoin(l, etat.espece); if (!c) { b.disabled = false; return; }
+    Lieu.fermerLieu(); ouvrir(Carnet.ficheCoin(c), 'coin'); annoncer('Coin gardé sur ce téléphone');
   } else if (d.analyser) { const [a, o] = d.analyser.split(',').map(Number); analyser(a, o); }
   else if (d.effacerCoin) { fermer(); Carnet.effacerCoin(d.effacerCoin); }
   else if (d.trouvaille) { fermer(); Carnet.noterTrouvaille(d.trouvaille); }
@@ -73,8 +76,8 @@ contenu.addEventListener('click', async ev => {
 });
 contenu.addEventListener('change', e => {
   if (e.target.dataset.calque) { etat.calques[e.target.dataset.calque] = e.target.checked; Carte.appliquerCalques(); majZoom(Carte.carte.getZoom()); }
-  else { const f = e.target.closest('#form-coin'); if (f) Carnet.modifierCoin(f.dataset.id); }
 });
+contenu.addEventListener('input', e => { const f = e.target.closest('#form-coin'); if (f) Carnet.modifierCoin(f.dataset.id); });
 contenu.addEventListener('submit', e => e.preventDefault());
 
 // ---------- Calques ----------
@@ -111,9 +114,11 @@ function feuilleRecherche() {
 }
 
 // ---------- Navigation ----------
-const page = $('#page'); let avant = '';
+const page = $('#page'), places = {}; let avant = '', retourInfos = '#carte';
 function router() {
   const h = location.hash || '#carte', [nom, ...reste] = h.slice(1).split('-'), id = reste.join('-');
+  if (avant && !page.hidden) places[avant] = page.scrollTop;
+  if (h === '#infos' && avant !== '#infos' && avant !== '#controle') retourInfos = avant || '#carte';
   if (avant === '#alertes' && h !== '#alertes') Alertes.toutVu();
   if (avant.startsWith('#sortie-') && avant !== h) Carnet.quitterSortie();
   avant = h; page.onclick = null;
@@ -129,8 +134,10 @@ function router() {
   }
   if (!feuille.hidden) { feuille.hidden = true; genre = null; document.body.classList.remove('feuille-ouverte'); Lieu.fermerLieu(); Carte.cacherPoint(); }
   page.scrollTop = 0;
-  if (nom === 'especes') pageEspeces(page); else if (nom === 'fiche') pageFiche(page, id); else if (nom === 'alertes') Alertes.pageAlertes(page); else if (nom === 'carnet') Carnet.pageCarnet(page); else if (nom === 'sortie') Carnet.pageSortie(page, id); else if (nom === 'infos') pageInfos(page); else location.hash = '#carte';
+  if (nom === 'especes') pageEspeces(page); else if (nom === 'fiche') pageFiche(page, id); else if (nom === 'alertes') Alertes.pageAlertes(page); else if (nom === 'carnet') Carnet.pageCarnet(page); else if (nom === 'sortie') Carnet.pageSortie(page, id); else if (nom === 'infos') pageInfos(page, retourInfos); else if (nom === 'controle') import('./controle.js').then(m => m.pageControle(page)); else location.hash = '#carte';
+  if (['especes', 'alertes', 'carnet'].includes(nom)) page.scrollTop = places[h] || 0;
 }
+$('#onglets').addEventListener('click', e => { const a = e.target.closest('a'); if (a && a.hash === location.hash) page.scrollTo({ top: 0, behavior: 'smooth' }); });
 page.addEventListener('click', e => { const b = e.target.closest('[data-chercher]'); if (b) choisirEspece(b.dataset.chercher, true); });
 function majZoom(z) { $('#indice-zoom').hidden = !etat.calques.zones || z >= 11; $('#legende').hidden = !etat.calques.zones || z < 11; }
 
@@ -147,14 +154,12 @@ $('#en-cours').onclick = e => { if (e.target.closest('[data-trouve]')) ouvrir(Ca
 addEventListener('hashchange', router);
 addEventListener('keydown', e => { if (e.key === 'Escape') fermer(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Alertes.verifier(); });
-await Carnet.chargerCarnet();
+await Promise.race([Carnet.chargerCarnet(), new Promise(r => setTimeout(r, 2500))]); // si la mémoire du téléphone tarde, l'app s'ouvre quand même
 router(); Alertes.verifier(true);
 if (!etat.accueil) {
   const d = $('#accueil'); d.innerHTML = `<div class="dessin-accueil">${dessin('cepe-bordeaux', 'Cèpe')}${dessin('girolle', 'Girolle')}${dessin('trompette', 'Trompette de la mort')}</div><h2 tabindex="-1" autofocus>Sous-bois</h2><p>Choisir une espèce, repérer les zones les plus orange, puis toucher la carte pour savoir ce que vaut un coin.</p><p>L’app aide à chercher. Elle ne dit jamais si un champignon se mange : ça, c’est l’affaire d’un pharmacien ou d’une association de mycologie.</p><button type="button" class="bouton plein">Compris</button>`;
   d.showModal(); $('button', d).onclick = () => { etat.accueil = true; sauver(); d.close(); };
 }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  const dejaInstallee = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (dejaInstallee) annoncer('Nouvelle version prête', { nom: 'Recharger', faire: () => location.reload() }); });
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
