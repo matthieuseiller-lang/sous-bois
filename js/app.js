@@ -132,7 +132,7 @@ function router() {
   if (nom === 'especes') pageEspeces(page); else if (nom === 'fiche') pageFiche(page, id); else if (nom === 'alertes') Alertes.pageAlertes(page); else if (nom === 'carnet') Carnet.pageCarnet(page); else if (nom === 'sortie') Carnet.pageSortie(page, id); else if (nom === 'infos') pageInfos(page); else location.hash = '#carte';
 }
 page.addEventListener('click', e => { const b = e.target.closest('[data-chercher]'); if (b) choisirEspece(b.dataset.chercher, true); });
-function majZoom(z) { $('#indice-zoom').hidden = !etat.calques.zones || z >= 11; }
+function majZoom(z) { $('#indice-zoom').hidden = !etat.calques.zones || z >= 11; $('#legende').hidden = !etat.calques.zones || z < 11; }
 
 // ---------- Démarrage ----------
 $('#onglets').innerHTML = [['carte', 'Carte'], ['especes', 'Espèces'], ['alertes', 'Alertes'], ['carnet', 'Carnet']].map(([k, n]) => `<a href="#${k}">${icone(k)}<span>${n}</span>${k === 'alertes' ? '<i class="badge" hidden></i>' : ''}</a>`).join('');
@@ -150,7 +150,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 await Carnet.chargerCarnet();
 router(); Alertes.verifier(true);
 if (!etat.accueil) {
-  const d = $('#accueil'); d.innerHTML = `<div class="dessin-accueil">${dessin('cepe-bordeaux', 'Cèpe')}${dessin('girolle', 'Girolle')}${dessin('trompette', 'Trompette de la mort')}</div><h2 tabindex="-1" autofocus>Sous-bois</h2><p>Choisir une espèce, repérer les zones orange, puis toucher la carte pour savoir ce que vaut un coin.</p><p>L’app aide à chercher. Elle ne dit jamais si un champignon se mange : ça, c’est l’affaire d’un pharmacien ou d’une association de mycologie.</p><button type="button" class="bouton plein">Compris</button>`;
+  const d = $('#accueil'); d.innerHTML = `<div class="dessin-accueil">${dessin('cepe-bordeaux', 'Cèpe')}${dessin('girolle', 'Girolle')}${dessin('trompette', 'Trompette de la mort')}</div><h2 tabindex="-1" autofocus>Sous-bois</h2><p>Choisir une espèce, repérer les zones les plus orange, puis toucher la carte pour savoir ce que vaut un coin.</p><p>L’app aide à chercher. Elle ne dit jamais si un champignon se mange : ça, c’est l’affaire d’un pharmacien ou d’une association de mycologie.</p><button type="button" class="bouton plein">Compris</button>`;
   d.showModal(); $('button', d).onclick = () => { etat.accueil = true; sauver(); d.close(); };
 }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

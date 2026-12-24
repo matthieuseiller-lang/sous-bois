@@ -29,7 +29,7 @@ export function creerCarte(evenements) {
   carte.createPane('historique').style.zIndex = 395;
   calqueForet = base(wmts('LANDCOVER.FORESTINVENTORY.V2', 'image/png'), { pane: 'foret', opacity: .55, maxNativeZoom: 16, minZoom: 8 });
   calqueGeologie = L.tileLayer.wms('https://geoservices.brgm.fr/geologie', { layers: 'SCAN_H_GEOL50', format: 'image/png', transparent: true, version: '1.3.0', pane: 'geologie', opacity: .6, attribution: '© BRGM', minZoom: 9, maxZoom: 18, crossOrigin: 'anonymous' });
-  calqueZones = new CalqueZones(parId[etat.espece], { pane: 'zones', attribution: 'Zones : Sous-bois' });
+  calqueZones = new CalqueZones(parId[etat.espece], { pane: 'zones' });
   for (const g of ['signalements', 'historique', 'coins', 'sorties']) groupes[g] = L.layerGroup();
   choisirFond(etat.fond); appliquerCalques();
   carte.on('click', e => surPoint(e.latlng.lat, e.latlng.lng));

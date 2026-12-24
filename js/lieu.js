@@ -4,7 +4,7 @@ import { ESPECES, parId } from './especes.js';
 import { dessin } from './dessins.js';
 import * as B from './biotope.js';
 import * as S from './sources.js';
-import { esc, icone, nb, dec, coord, metres, duree, etat, lesCopains, article, minus, pluriel, dateCourte, jourMois } from './outils.js';
+import { esc, icone, nb, dec, coord, metres, duree, etat, lesCopains, article, minus, pluriel, dateCourte, jourMois, jourLocal } from './outils.js';
 
 let demande = 0;
 export let lieuOuvert = null;
@@ -67,7 +67,7 @@ function blocVerdict(l, e, note) {
     <p class="titre-verdict">${v ? v.mot : 'Analyse en cours…'}</p><p>pour ${article(e.nom)}</p>
     <p class="moment" data-rang="${neige ? 0 : saison.rang}">${neige ? `${saison.mot}, ${neige}` : saison.mot}${saison.rang < 2 && suite !== null && !B.enSaison(e, mois) ? `. Prochaine saison en ${B.MOIS[suite]}` : ''}</p></div></div>`;
 }
-const momentDuLieu = (l, e) => l.meteo ? B.verdictMoment(B.noterMoment(e, l.meteo, l.meteo.aujourdhui)) : e.meteo ? null : B.verdictMoment(B.noterMoment(e, { jours: [new Date().toISOString().slice(0, 10)], t: [], p: [] }, 0));
+const momentDuLieu = (l, e) => l.meteo ? B.verdictMoment(B.noterMoment(e, l.meteo, l.meteo.aujourdhui)) : e.meteo ? null : B.verdictMoment(B.noterMoment(e, { jours: [jourLocal()], t: [], p: [] }, 0));
 
 const barre = (nom, v, texte) => `<li><span>${nom}</span><i class="jauge" data-n="${v >= .75 ? 3 : v >= .45 ? 2 : v > .1 ? 1 : 0}"><b style="width:${Math.round(Math.max(.04, v) * 100)}%"></b></i><small>${texte}</small></li>`;
 function blocPourquoi(l, e, n, mois) {

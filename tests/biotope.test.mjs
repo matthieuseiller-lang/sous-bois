@@ -51,7 +51,7 @@ test('noms scientifiques', () => { assert.equal(especeDepuisNom('Morchella escul
 test('la carte et la fiche d’un lieu donnent la même note', async () => {
   globalThis.window ??= globalThis; globalThis.document ??= { documentElement: { style: {} }, createElement: () => ({ style: {}, getContext: () => null }), addEventListener() {} }; Object.defineProperty(globalThis, 'navigator', { value: { userAgent: '', platform: '' }, configurable: true }); globalThis.screen ??= {}; globalThis.localStorage ??= { getItem: () => null, setItem() {} };
   const source = (await import('node:fs')).readFileSync(new URL('../js/zones.js', import.meta.url), 'utf8');
-  const corps = source.slice(source.indexOf('export function noterTuile'), source.indexOf('export const CalqueZones')).replace('export ', '');
+  const corps = source.slice(source.indexOf('export function noterTuile'), source.indexOf('/** Du jaune')).replace('export ', '');
   const noterTuile = new Function('N', 'PEUPLEMENTS', 'ROCHES', 'chaleurVoulue', 'trapeze', 'facteurPente', corps + '; return noterTuile;')(256, B.PEUPLEMENTS, B.ROCHES, B.chaleurVoulue, B.trapeze, B.facteurPente);
   const N = 256, foret = new Uint8Array(N * N), relief = new Float32Array(N * N), roches = new Uint8Array(N * N), metres = 9.5, droit = { k: 1, ox: 0, oy: 0 };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; foret[i] = 1 + (Math.floor(x / 23) + Math.floor(y / 19)) % (B.PEUPLEMENTS.length - 1); relief[i] = 900 + 500 * Math.sin(x / 31) * Math.cos(y / 27); roches[i] = Math.floor(x / 60) + 1; }

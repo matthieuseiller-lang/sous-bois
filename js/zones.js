@@ -40,6 +40,16 @@ export function noterTuile({ foret, relief, roches, pf, pr, pg, espece, mois, me
   return notes;
 }
 
+/** Du jaune (possible) au rouge orangé (très bon), de plus en plus opaque. */
+const TEINTES = (() => {
+  const t = new Uint8ClampedArray(1024), etapes = [[SEUIL_CORRECT, [255, 184, 40, 84]], [SEUIL_BON, [244, 118, 0, 138]], [.9, [206, 44, 0, 182]]];
+  for (let n = 0; n < 256; n++) {
+    const v = n / 255, i = v < SEUIL_BON ? 0 : 1, [a, ca] = etapes[i], [b, cb] = etapes[i + 1], k = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    for (let c = 0; c < 4; c++) t[n * 4 + c] = ca[c] + (cb[c] - ca[c]) * k;
+  }
+  return t;
+})();
+
 export const CalqueZones = L.GridLayer.extend({
   options: { minZoom: 11, maxZoom: 18, tileSize: 256, updateWhenZooming: false, keepBuffer: 1, className: 'zones' },
   initialize(espece, options) { this._espece = espece; L.setOptions(this, options); },
@@ -55,10 +65,10 @@ export const CalqueZones = L.GridLayer.extend({
     const [foret, relief, roches] = await Promise.all([lireForet(), tuileRelief(pr.z, pr.x, pr.y), tuileRoche(pg.z, pg.x, pg.y).catch(() => null)]);
     const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / 2 ** z))), metres = 40075016.68 * Math.cos(lat) / 2 ** z / N;
     const notes = noterTuile({ foret, relief, roches, pf, pr, pg, espece, mois: moisUtile(espece, new Date().getMonth()), metres });
-    const k = toile.getContext('2d'), image = k.createImageData(N, N), p = image.data, bon = SEUIL_BON * 255, correct = SEUIL_CORRECT * 255;
+    const k = toile.getContext('2d'), image = k.createImageData(N, N), p = image.data, correct = SEUIL_CORRECT * 255;
     for (let i = 0, j = 0; i < notes.length; i++, j += 4) {
       const n = notes[i]; if (n < correct) continue;
-      if (n >= bon) { p[j] = 232; p[j + 1] = 84; p[j + 2] = 0; p[j + 3] = 172; } else { p[j] = 255; p[j + 1] = 170; p[j + 2] = 20; p[j + 3] = 62 + 90 * (n - correct) / (bon - correct); }
+      p[j] = TEINTES[n * 4]; p[j + 1] = TEINTES[n * 4 + 1]; p[j + 2] = TEINTES[n * 4 + 2]; p[j + 3] = TEINTES[n * 4 + 3];
     }
     k.putImageData(image, 0, 0);
   }
