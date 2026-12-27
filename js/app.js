@@ -2,7 +2,7 @@
 
 import { ESPECES, parId } from './especes.js';
 import { dessin } from './dessins.js';
-import { moisUtile, enSaison, MOIS, prochaineSaison, PEUPLEMENTS } from './biotope.js';
+import { saisonDuJour, PEUPLEMENTS } from './biotope.js';
 import * as Carte from './carte.js';
 import * as Lieu from './lieu.js';
 import * as Alertes from './alertes.js';
@@ -10,7 +10,7 @@ import * as Carnet from './carnet.js';
 import { pageEspeces, pageFiche, choixEspece } from './fiches.js';
 import { pageInfos } from './infos.js';
 import { chercherLieu, URL_PLAN, URL_FORET, URL_RELIEF } from './sources.js';
-import { $, $$, esc, icone, etat, sauver, annoncer, nb } from './outils.js';
+import { $, $$, esc, icone, etat, sauver, annoncer, nb, majuscule } from './outils.js';
 
 // Une nouvelle version s'installe toute seule. L'écoute commence tout de suite, pour ne pas rater le moment où elle est prête.
 if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => annoncer('Nouvelle version prête', { nom: 'Recharger', faire: () => location.reload() }, 12000));
@@ -53,8 +53,8 @@ function choisirEspece(id, allerCarte) {
   if (allerCarte) { fermer(); location.hash = '#carte'; if (Carte.carte.getZoom() < 11) Carte.carte.setZoom(12); }
 }
 function majPastille() {
-  const e = parId[etat.espece], suite = prochaineSaison(e, mois);
-  $('#espece').innerHTML = `<span class="mini">${dessin(e.id, e.nom)}</span><span><b>${e.nom}</b><small>${enSaison(e, mois) ? 'En saison' : e.saison[mois] ? 'Début ou fin de saison' : `De retour en ${MOIS[suite]}`}</small></span>${icone('bas')}`;
+  const e = parId[etat.espece];
+  $('#espece').innerHTML = `<span class="mini">${dessin(e.id, e.nom)}</span><span><b>${e.nom}</b><small>${majuscule(saisonDuJour(e).dire)}</small></span>${icone('bas')}`;
   $('#espece').setAttribute('aria-label', `Espèce cherchée : ${e.nom}. Changer`);
 }
 
@@ -79,9 +79,10 @@ contenu.addEventListener('change', e => {
 });
 contenu.addEventListener('input', e => { const f = e.target.closest('#form-coin'); if (f) Carnet.modifierCoin(f.dataset.id); });
 contenu.addEventListener('submit', e => e.preventDefault());
+contenu.addEventListener('toggle', e => { if (e.target.matches('[data-details]')) Lieu.retenirDetails(e.target.open); }, true);
 
 // ---------- Calques ----------
-const CALQUES = [['zones', 'Zones favorables', 'Pour l’espèce choisie, dès que la carte est assez proche'], ['foret', 'Types de forêt', 'BD Forêt de l’IGN'], ['geologie', 'Géologie', 'Carte du BRGM au 1/50 000'], ['signalements', 'Signalements récents', 'iNaturalist, zone de veille, douze mois'], ['historique', 'Relevés historiques', 'GBIF, pour l’espèce choisie, souvent à 3 km près'], ['coins', 'Mes coins', ''], ['sorties', 'Mes sorties', '']];
+const CALQUES = [['zones', 'Où chercher', 'En orange, pour l’espèce choisie'], ['foret', 'Types de forêt', ''], ['geologie', 'Géologie', ''], ['signalements', 'Trouvailles récentes', 'Depuis un an, dans la zone d’alerte'], ['historique', 'Trouvailles anciennes', 'Pour l’espèce choisie, à 3 km près'], ['coins', 'Mes coins', ''], ['sorties', 'Mes sorties', '']];
 function feuilleCalques() {
   const types = PEUPLEMENTS.filter((p, i, l) => p.couleur && l.findIndex(q => q.cle === p.cle) === i);
   ouvrir(`<h2>Carte</h2><div class="segments" role="group" aria-label="Fond de carte">${Object.entries(Carte.FONDS).map(([k, f]) => `<button type="button" data-fond="${k}" aria-pressed="${k === etat.fond}">${f.nom}</button>`).join('')}</div>
@@ -157,7 +158,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 await Promise.race([Carnet.chargerCarnet(), new Promise(r => setTimeout(r, 2500))]); // si la mémoire du téléphone tarde, l'app s'ouvre quand même
 router(); Alertes.verifier(true);
 if (!etat.accueil) {
-  const d = $('#accueil'); d.innerHTML = `<div class="dessin-accueil">${dessin('cepe-bordeaux', 'Cèpe')}${dessin('girolle', 'Girolle')}${dessin('trompette', 'Trompette de la mort')}</div><h2 tabindex="-1" autofocus>Sous-bois</h2><p>Choisir une espèce, repérer les zones les plus orange, puis toucher la carte pour savoir ce que vaut un coin.</p><p>L’app aide à chercher. Elle ne dit jamais si un champignon se mange : ça, c’est l’affaire d’un pharmacien ou d’une association de mycologie.</p><button type="button" class="bouton plein">Compris</button>`;
+  const d = $('#accueil'); d.innerHTML = `<div class="dessin-accueil">${dessin('cepe-bordeaux', 'Cèpe')}${dessin('girolle', 'Girolle')}${dessin('trompette', 'Trompette de la mort')}</div><h2 tabindex="-1" autofocus>Sous-bois</h2><p>Choisir une espèce, repérer l’orange sur la carte, puis toucher un endroit : l’app dit si on y va.</p><p>L’app aide à chercher. Elle ne dit jamais si un champignon se mange : ça, c’est l’affaire d’un pharmacien ou d’une association de mycologie.</p><button type="button" class="bouton plein">Compris</button>`;
   d.showModal(); $('button', d).onclick = () => { etat.accueil = true; sauver(); d.close(); };
 }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

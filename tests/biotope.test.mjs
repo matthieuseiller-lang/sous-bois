@@ -44,6 +44,64 @@ test('moment : octobre arrosé à 13 °C oui, sec non, décembre hors saison', (
   assert.equal(B.verdictMoment(B.noterMoment(e, serie(13, .2, '2026-10-10'), 39)).rang, 1);
   assert.equal(B.verdictMoment(B.noterMoment(e, serie(13, 3, '2027-02-20'), 39)).mot, 'Hors saison');
 });
+// ---------- Les réponses affichées : jamais de contradiction entre la réponse, ses raisons et les chiffres montrés ----------
+const compte = (o, x) => Object.values(o).filter(v => v === x).length;
+test('le moment : la réponse suit la règle, et les chiffres montrés ne la contredisent pas', () => {
+  let vus = 0;
+  for (const e of ESPECES.filter(e => e.meteo)) {
+    const b = B.besoins(e); assert.ok(b.min < b.max, e.id);
+    for (let mois = 0; mois < 12; mois++) for (const jour of ['03', '15', '27']) for (let p = 0; p < 140; p += 1.7) for (let t = -4; t < 28; t += .73) {
+      const m = B.noterMoment(e, { jours: [`2026-${String(mois + 1).padStart(2, '0')}-${jour}`], t: [t], p: [p] }, 0), s = B.etatsMoment(m), rang = B.verdictMoment(m).rang, d = B.defautsMoment(e, m), dit = d.dire.join(' et '); vus++;
+      const quoi = `${e.id} ${mois + 1}/${jour} ${p.toFixed(1)} mm ${t.toFixed(2)} °C ${JSON.stringify(s)} ${dit}`;
+      if (rang === 3) { assert.equal(compte(s, 'oui'), 3, quoi); assert.equal(dit, '', quoi); }
+      if (rang === 2) { assert.equal(compte(s, 'moyen'), 1, quoi); assert.equal(d.dire.length, 1, quoi); }
+      if (rang < 2) { assert.ok(compte(s, 'non') || compte(s, 'moyen') > 1, quoi); assert.ok(d.dire.length && d.quand, quoi); }
+      if (s.saison === 'non') { assert.equal(d.dire.length, 1); assert.match(d.quand, /^dès /); continue; }
+      if (s.pluie !== 'oui') assert.ok(Math.floor(p) < b.pluie, quoi); else assert.doesNotMatch(dit, /plu/, quoi);
+      if (s.temperature !== 'oui') assert.ok(Math.round(t) < b.min || Math.round(t) > b.max, quoi); else assert.doesNotMatch(dit, /il fait/, quoi);
+      if (/froid/.test(dit)) assert.ok(t < b.min, quoi); if (/chaud/.test(dit)) assert.ok(t > b.max, quoi);
+      if (s.saison === 'oui') assert.doesNotMatch(dit, /saison|mois/, quoi);
+    }
+  }
+  assert.ok(vus > 1e6, vus);
+});
+test('l’endroit : si la réponse n’est pas bonne, une ligne le montre et la raison la cite', () => {
+  const MOTS = { arbres: /arbres|forêt/, altitude: /haut|bas/, sol: /le sol/, versant: /ensoleillé|ombre|raide/ }; let vus = 0;
+  for (const e of ESPECES) for (const mois of [1, 6, 9]) for (const p of [...new Set(B.PEUPLEMENTS.map(p => p.cle))]) for (const roche of ['calcaire', 'argile', 'granite', 'inconnue']) for (let z = 51; z < 2400; z += 48) for (const [pente, exposition] of [[2, 0], [20, 10], [24, 190], [38, 90], [47, 270]]) {
+    const lieu = { altitude: z, pente, exposition, peuplement: p, lisiere: false, roche }, n = B.noterLieu(e, lieu, mois), s = B.etatsLieu(n), rang = B.verdictLieu(n.total).rang, d = B.defautsLieu(e, lieu, n), quoi = `${e.id} ${JSON.stringify(lieu)} ${n.total.toFixed(2)} ${JSON.stringify(s)} ${d}`; vus++;
+    if (rang === 3) assert.equal(compte(s, 'non'), 0, quoi); else assert.ok(d.length, quoi);
+    if (rang < 2) assert.equal(d.length, compte(s, 'non') ? 1 : 2, quoi);
+    for (const [c, mots] of Object.entries(MOTS)) if (d.some(x => mots.test(x))) assert.notEqual(s[c], 'oui', c + ' ' + quoi);
+    if (s.altitude !== 'oui') assert.ok(B.altitudeRonde(e, z) < e.alt[1] || B.altitudeRonde(e, z) > e.alt[2], quoi);
+    if (roche === 'inconnue') { assert.equal(s.sol, 'inconnu'); assert.doesNotMatch(d.join(), /le sol (n|est (trop|un peu))/); }
+  }
+  assert.ok(vus > 1e5, vus);
+});
+test('un lieu lu à moitié : ce qui est connu est déjà jugé, pas de note globale', () => {
+  const e = parId['cepe-bordeaux'], n = B.noterLieu(e, { altitude: 1100, pente: 15, exposition: 0, roche: null }, 9), s = B.etatsLieu(n);
+  assert.equal(n.total, null); assert.equal(s.altitude, 'oui'); assert.equal(s.arbres, null); assert.equal(s.sol, null);
+});
+test('les quatre réponses', () => {
+  const e = parId['cepe-bordeaux'], bon = { altitude: 1100, pente: 15, exposition: 90, peuplement: 'sapinepicea', roche: 'gneiss' }, m = (p, t, j = '2026-10-10') => B.noterMoment(e, serie(t, p, j), 39);
+  const d = (lieu, mo, o) => { const l = { ...bon, ...lieu }, r = B.decider(e, l, B.noterLieu(e, l, 9), mo, o); return `${r.cle} | ${r.titre} | ${r.raison}`; };
+  assert.equal(d({}, m(3, 13)), 'oui | On y va | Très bon coin, et c’est le bon moment.');
+  assert.equal(d({}, m(1.7, 13)), 'moyen | À tenter | Très bon coin, mais il a peu plu.');
+  assert.equal(d({}, m(.2, 13)), 'attendre | Pas maintenant | Très bon coin, mais il n’a pas assez plu.');
+  assert.equal(d({}, m(1.7, 9)), 'attendre | Pas maintenant | Très bon coin, mais il a peu plu et il fait un peu froid.');
+  assert.equal(d({}, m(3, 13, '2027-02-20')), 'attendre | Pas maintenant | Très bon coin, mais ce n’est pas la saison. À revoir dès août.');
+  assert.equal(d({}, m(3, 13), { neige: .24 }), 'attendre | Pas maintenant | Très bon coin, mais il y a 24 cm de neige.');
+  assert.equal(d({ peuplement: 'peuplier' }, m(3, 13)), 'non | Pas ici | Ce ne sont pas ses arbres.');
+  assert.equal(d({ altitude: 2300 }, m(3, 13)), 'non | Pas ici | C’est trop haut.');
+  assert.equal(d({ peuplement: 'hors' }, m(3, 13)), 'non | Pas ici | Il n’y a pas de forêt.');
+});
+test('la suite annoncée suit la météo, sans se laisser tromper par un seul jour', () => {
+  const e = parId['cepe-bordeaux'], suite = (p, t) => { const jours = Array.from({ length: 42 }, (_, i) => new Date(Date.UTC(2026, 8, 8 + i, 12)).toISOString().slice(0, 10)); return B.prevoir(e, { jours, t: jours.map((_, i) => t(i)), p: jours.map((_, i) => p(i)), aujourdhui: 32 }, j => j.slice(8)); };
+  assert.equal(suite(() => 3, () => 13), 'Ça devrait durer au moins jusqu’au 19.');
+  assert.equal(suite(() => 0, () => 13), 'Pas mieux d’ici au 19.');
+  assert.equal(suite(i => i === 36 ? 90 : 0, () => 13), 'Ça devrait s’améliorer vers le 14.');
+  assert.match(suite(i => i < 14 ? 9 : 0, () => 13), /^Ça devrait (durer jusqu’au 1\d|se gâter dès demain)\.$/);
+});
+test('la saison en toutes lettres, pour chaque espèce', () => { for (const e of ESPECES) { const t = B.phraseSaison(e); assert.match(t, /^(D’|De |En )/, e.id); assert.doesNotMatch(t, /undefined/, e.id); e.saison.forEach((s, i) => { if (s === 3 && e.saison.filter(x => x >= 2).length > e.saison.filter(x => x === 3).length) assert.ok(t.includes(B.MOIS[i]), `${e.id} ${t}`); }); } });
 test('facteurs météo bornés et continus', () => { for (const e of ESPECES.filter(e => e.meteo)) { let av = null; for (let t = -10; t < 35; t += .1) { const v = B.facteurTemperature(e, t); assert.ok(v >= 0 && v <= 1); if (av !== null) assert.ok(Math.abs(v - av) < .06, e.id + ' ' + t); av = v; } av = null; for (let p = 0; p < 300; p++) { const v = B.facteurPluie(e, p); assert.ok(v >= 0 && v <= 1); if (av !== null) assert.ok(v - av < .07 && v >= av, e.id + ' ' + p); av = v; } } });
 test('saison lissée', () => { const e = parId['morille-commune']; assert.ok(B.poidsSaison(e, new Date(2026, 3, 15)) === 1); assert.ok(B.poidsSaison(e, new Date(2026, 9, 15)) === 0); });
 test('trace : distance et dénivelé', () => { const tr = []; for (let i = 0; i <= 100; i++) tr.push([45 + i * .0001, 5, 500 + (i <= 50 ? i * 2 : 200 - i * 2), i * 1e4]); const m = B.mesurer(tr); assert.ok(Math.abs(m.distance - 1112) < 5); assert.ok(Math.abs(m.montee - 95) < 12, m.montee); assert.equal(m.duree, 1e6); });

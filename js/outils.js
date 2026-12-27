@@ -9,9 +9,11 @@ export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ECH[c]);
 const aLaDemande = faire => { let f; return { format: v => (f ??= faire()).format(v) }; };
 const nf = (min, max) => aLaDemande(() => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: min, maximumFractionDigits: max }));
 const n0 = nf(0, 0), n1 = nf(0, 1), n4 = nf(4, 4);
-export const nb = v => n0.format(v), dec = v => n1.format(v), coord = v => n4.format(v);
+export const nb = v => n0.format(Math.abs(v) < .5 ? 0 : v), dec = v => n1.format(Math.abs(v) < .05 ? 0 : v), coord = v => n4.format(v);
 export const metres = v => `${nb(v)} m`;
 export const km = m => m < 950 ? `${nb(Math.round(m / 10) * 10)} m` : `${dec(m / 1000)} km`;
+/** Une distance à retenir, sans virgule. */
+export const environ = m => m < 950 ? 'tout près' : `${nb(m / 1000)} km`;
 export const duree = min => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h} h${m ? ' ' + String(m).padStart(2, '0') : ''}` : `${m} min`; };
 export const pluriel = (n, mot, mots = mot + 's') => `${nb(n)} ${n > 1 ? mots : mot}`;
 const enDate = j => typeof j === 'string' ? new Date(j.length === 10 ? j + 'T12:00:00' : j) : new Date(j);
@@ -20,12 +22,16 @@ const long = df({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric
 export const dateLongue = j => { const s = long.format(enDate(j)); return s[0].toUpperCase() + s.slice(1); };
 export const dateCourte = j => { const d = enDate(j); return (d.getFullYear() === new Date().getFullYear() ? court : courtAn).format(d); };
 export const jourMois = j => court.format(enDate(j));
+const enClair = df({ day: 'numeric', month: 'long' }), enClairAn = df({ day: 'numeric', month: 'long', year: 'numeric' });
+/** Le mois en entier : une abréviation finit par un point, qui se doublerait en fin de phrase. */
+export const jourEnClair = j => { const d = enDate(j), loin = Math.abs(d - Date.now()) > 180 * 864e5 && d.getFullYear() !== new Date().getFullYear(); return (loin ? enClairAn : enClair).format(d).replace(/^1 /, '1er '); };
 export const jourLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export const ilYa = j => { const n = Math.round((enDate(jourLocal()) - enDate(j)) / 864e5); return n <= 0 ? 'aujourd’hui' : n === 1 ? 'hier' : n < 31 ? `il y a ${n} jours` : `le ${dateCourte(j)}`; };
+export const ilYa = (j, date = dateCourte) => { const n = Math.round((enDate(jourLocal()) - enDate(j)) / 864e5); return n <= 0 ? 'aujourd’hui' : n === 1 ? 'hier' : n < 31 ? `il y a ${n} jours` : `le ${date(j)}`; };
 export const lesCopains = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l[0] || '';
 /** Article et accord selon le nom de l'espèce : « le cèpe », « la girolle », « notée ». */
 const masculin = nom => /^(Cèpe|Pied)/.test(nom);
 export const minus = nom => nom[0].toLowerCase() + nom.slice(1);
+export const majuscule = t => t[0].toUpperCase() + t.slice(1);
 export const article = nom => (masculin(nom) ? 'le ' : 'la ') + minus(nom);
 export const accord = nom => masculin(nom) ? '' : 'e';
 
@@ -45,6 +51,9 @@ const T = {
   fichier: '<path d="M12 15V4M8 8l4-4 4 4M4.500 14v5a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>', envoyer: '<path d="M12 4v11M8 11l4 4 4-4M4.500 14v5a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>', photo: '<path d="M4 8h3.500L9 5.500h6L16.500 8H20a1 1 0 0 1 1 1v9.500a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.500" r="3.500"/>',
   corbeille: '<path d="M4.500 7h15M9 7V4.500h6V7M6.500 7l1 13h9l1-13"/>', info: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.500v.1"/>', danger: '<path d="M12 4 2.800 20h18.400Z"/><path d="M12 10v5M12 17.500v.1"/>', partage: '<path d="M12 15V3.500M8.500 7 12 3.500 15.500 7M6 11H5v9.500h14V11h-1"/>', hors: '<path d="M7 18a4.500 4.500 0 0 1-.500-9A6 6 0 0 1 18 10a4 4 0 0 1 0 8M12 11.500V20M9 17l3 3 3-3"/>'
 };
+const SIGNES = { oui: ['Oui', '<path d="m7.200 12.600 3.300 3.300 6.300-7"/>'], moyen: ['Moyen', '<path d="M7.500 12h9"/>'], non: ['Non', '<path d="m8.300 8.300 7.400 7.400M15.700 8.300l-7.400 7.400"/>'], attendre: ['Attendre', '<path d="M12 6.800v5.500l3.400 2"/>'], calme: ['Rien de nouveau', '<path d="M8 15.500h8c-1.200-.8-1.500-2-1.500-4.500a2.500 2.500 0 0 0-5 0c0 2.500-.3 3.700-1.500 4.500ZM11 18h2"/>'], inconnu: ['Inconnu', '<path d="M9.700 9.600a2.400 2.400 0 1 1 3.400 2.200c-.8.400-1.100.9-1.100 1.700M12 16.500v.1"/>'] };
+/** Le même signe partout : coche verte, tiret jaune, croix ou pendule grise. */
+export const signe = e => SIGNES[e] ? `<svg class="signe" data-e="${e}" viewBox="0 0 24 24" role="img" aria-label="${SIGNES[e][0]}">${SIGNES[e][1]}</svg>` : '<i class="signe attente"></i>';
 export const icone = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${T[n]}</svg>`;
 
 // Typographie : espaces insécables avant : ; ? ! », après «, et entre un nombre et son unité.

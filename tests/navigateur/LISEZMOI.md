@@ -7,8 +7,9 @@ Les services (IGN, BRGM, Open-Meteo, iNaturalist, GBIF) sont remplacés par de f
 
 | Script | Ce qu'il vérifie |
 | --- | --- |
-| `parcours.py` | Tout l'usage normal, de la carte au carnet (40 points). |
-| `cas-limites.py` | Gestes rapides, réseau lent, services muets, hors de France, mémoire en panne (26 points). |
+| `parcours.py` | Tout l'usage normal, de la carte au carnet (49 points). |
+| `cas-limites.py` | Gestes rapides, réseau lent, services muets, hors de France, mémoire en panne (30 points). |
+| `situations.py` | La réponse donnée pour un lieu dans treize situations, avec une image de chacune. |
 | `hors-ligne.py` | Mode hors ligne, thème sombre, grand et petit écran. |
 | `vitesse.py` | Les blocages, avec un processeur ralenti quatre fois. |
 | `comparaison.py` | Que la page de contrôle compare honnêtement la carte aux trouvailles. |

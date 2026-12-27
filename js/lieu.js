@@ -1,113 +1,134 @@
-// La fiche d'un lieu : ce qu'on voit quand on touche la carte.
+// La fiche d'un lieu : une réponse, ses raisons, et le détail pour qui le demande.
 
 import { ESPECES, parId } from './especes.js';
 import { dessin } from './dessins.js';
 import * as B from './biotope.js';
 import * as S from './sources.js';
-import { esc, icone, nb, dec, coord, metres, duree, etat, lesCopains, article, minus, pluriel, dateCourte, jourMois, jourLocal } from './outils.js';
+import { esc, icone, signe, nb, dec, coord, metres, duree, etat, lesCopains, minus, majuscule, jourMois, jourLocal, jourEnClair } from './outils.js';
 
-let demande = 0;
+let demande = 0, detailsOuverts = false;
 export let lieuOuvert = null;
-export const fermerLieu = () => { demande++; lieuOuvert = null; };
+export const fermerLieu = () => { demande++; lieuOuvert = null; detailsOuverts = false; };
+/** La fiche se redessine quand une réponse arrive : le détail reste ouvert s'il l'était. */
+export const retenirDetails = ouvert => { detailsOuverts = ouvert; };
 
+/** Au-delà, on répond avec ce qu'on a, et la réponse se corrige si le reste arrive. */
+const PATIENCE = 6000;
 /** Lit un lieu et remplit la feuille au fur et à mesure que les réponses arrivent. */
 export async function ouvrirLieu(lat, lon, feuille, titre) {
-  const n = ++demande, l = lieuOuvert = { lat, lon, titre, commune: null, relief: null, foret: null, roche: null, soleil: null, meteo: null, deja: null, manque: [] };
+  const n = ++demande, l = lieuOuvert = { lat, lon, titre, commune: null, relief: null, foret: null, roche: null, soleil: null, meteo: null, deja: null, manque: [], tarde: false };
+  detailsOuverts = false;
   let prevu = 0; // plusieurs réponses arrivent presque ensemble : un seul affichage
   const maj = () => { if (!prevu) prevu = setTimeout(() => { prevu = 0; if (n === demande) feuille(rendre(l)); }, 40); };
   feuille(rendre(l));
+  setTimeout(() => { if (n === demande && [l.relief, l.foret, l.roche, l.meteo].includes(null)) { l.tarde = true; maj(); } }, PATIENCE);
   const suivre = (nom, p, cle) => p.then(v => { if (n === demande) { l[cle] = v ?? false; maj(); } }, () => { if (n === demande) { l.manque.push(nom); l[cle] = l[cle] ?? false; maj(); } });
   suivre('la commune', S.lireCommune(lat, lon), 'commune');
-  suivre('les relevés voisins', S.lireDejaTrouves(lat, lon), 'deja');
-  suivre('le sous-sol', S.lireRoche(lat, lon), 'roche');
+  suivre('les trouvailles voisines', S.lireDejaTrouves(lat, lon), 'deja');
+  suivre('le sol', S.lireRoche(lat, lon), 'roche');
   suivre('la forêt', S.lireForet(lat, lon), 'foret');
   await suivre('le relief', S.lireRelief(lat, lon), 'relief');
   if (n !== demande || !l.relief) return;
-  suivre('l’ensoleillement', S.lireSoleil(lat, lon, l.relief), 'soleil');
+  suivre('le soleil', S.lireSoleil(lat, lon, l.relief), 'soleil');
   suivre('la météo', S.lireMeteo(lat, lon, l.relief.altitude), 'meteo');
 }
 
 /** Aucune commune française : pays voisin, mer ou lac. Les cartes de l'IGN et du BRGM n'y disent rien. */
 const dehors = l => l.commune === false && !l.manque.includes('la commune');
-function noter(l, e) {
+const ceMois = () => new Date().getMonth();
+/** Une réponse qu'on attend encore : null, tant que la patience n'est pas à bout. */
+const attendu = (l, v) => v === null && !l.tarde;
+/** Ce qu'on sait du lieu à cet instant. Un sous-sol que le service ne donne pas compte comme inconnu. */
+const faits = (l, roche = l.roche || (attendu(l, l.roche) ? null : 'inconnue')) => ({ altitude: l.relief?.altitude, pente: l.relief?.pente, exposition: l.relief?.exposition, peuplement: l.foret?.peuplement, lisiere: l.foret?.lisiere, roche });
+const noter = (l, e, roche) => B.noterLieu(e, faits(l, roche), B.moisUtile(e, ceMois()));
+const moment = (l, e) => l.meteo ? B.noterMoment(e, l.meteo, l.meteo.aujourdhui) : B.noterMoment(e, { jours: [jourLocal()], t: [], p: [] }, 0);
+const horsSaison = m => B.etatsMoment(m).saison === 'non';
+
+/** La réponse pour une espèce, ou null tant que ce qui manque pourrait encore la changer. */
+function decision(l, e) {
   if (!l.relief || !l.foret || dehors(l)) return null;
-  return B.noterLieu(e, { altitude: l.relief.altitude, pente: l.relief.pente, exposition: l.relief.exposition, peuplement: l.foret.peuplement, lisiere: l.foret.lisiere, roche: l.roche || 'inconnue' }, B.moisUtile(e, new Date().getMonth()));
+  const m = moment(l, e), avec = roche => {
+    const n = noter(l, e, roche); if (attendu(l, l.meteo) && e.meteo && !horsSaison(m) && n.total >= B.SEUIL_CORRECT) return null;
+    return { ...B.decider(e, faits(l, roche), n, m, { neige: l.meteo?.neige || 0, sansMeteo: !!e.meteo && !l.meteo }), note: n.total };
+  };
+  if (!attendu(l, l.roche)) return avec();
+  const [a, ...b] = ['calcaire', 'argile', 'granite'].map(avec); return a && b.every(d => d?.raison === a.raison) ? a : null; // sous-sol en attente : on répond s'il n'y change rien
 }
-const fait = (ic, nom, valeur, detail = '') => `<li>${icone(ic)}<div><span>${nom}</span><b>${valeur}</b>${detail ? `<small>${detail}</small>` : ''}</div></li>`;
-const vide = '<i class="attente"></i>';
 
 export function rendre(l) {
-  const e = parId[etat.espece], note = noter(l, e), r = l.relief, mois = new Date().getMonth();
-  const nomForet = dehors(l) ? 'Inconnu' : l.foret ? (l.foret.peuplement === 'hors' && l.foret.lisiere ? 'Lisière de forêt' : B.nomPeuplement(l.foret.peuplement)) : l.foret === false ? 'Inconnu' : vide;
-  const ro = l.roche ? B.roche(l.roche) : null;
-  const deja = l.deja ? Object.entries(l.deja).sort((a, b) => b[1] - a[1]) : [];
-  const total = deja.reduce((s, d) => s + d[1], 0);
-  const h = `<h2>${l.titre ? esc(l.titre) : l.commune ? esc(l.commune.nom) : l.commune === false ? 'Lieu choisi' : 'Lecture du lieu…'}</h2><p class="doux">${l.commune ? esc(l.titre ? `${l.commune.nom}, ${l.commune.departement}` : l.commune.departement) + ', ' : ''}${coord(l.lat)} N, ${coord(Math.abs(l.lon))} ${l.lon < 0 ? 'O' : 'E'}</p>
-  ${blocVerdict(l, e, note)}
+  const e = parId[etat.espece];
+  return `<h2>${l.titre ? esc(l.titre) : l.commune ? esc(l.commune.nom) : l.commune === false ? 'Lieu choisi' : 'Lecture du lieu…'}</h2>
+  ${blocReponse(l, e)}
   <div class="rangee"><button type="button" class="bouton plein" data-action="garder-coin">${icone('repere')}Garder ce coin</button><a class="bouton" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${l.lat.toFixed(5)},${l.lon.toFixed(5)}">${icone('route')}Y aller</a></div>
-  <ul class="faits">
-    ${fait('altitude', 'Altitude', r ? metres(r.altitude) : r === false ? 'Inconnue' : vide)}
-    ${fait('arbres', 'Arbres', nomForet)}
-    ${fait('boussole', 'Exposition', r ? B.nomExposition(r.pente, r.exposition) : r === false ? 'Inconnue' : vide, r ? `pente de ${nb(r.pente)}°${r.pente > 35 ? ', terrain raide' : ''}` : '')}
-    ${fait('soleil', 'Soleil direct', l.soleil ? (l.soleil.aujourdhui ? duree(l.soleil.aujourdhui) : 'Aucun') + ' aujourd’hui' : l.soleil === false || r === false ? 'Inconnu' : vide, l.soleil ? `${duree(l.soleil.octobre)} mi-octobre${l.soleil.reliefCompris ? ', relief compris' : ''}` : '')}
-    ${fait('sol', 'Sous-sol', ro ? esc(ro.nom) : l.roche === false ? 'Inconnu' : vide, ro ? B.TENDANCE[ro.sol] : '')}
-    ${fait('especes', 'Déjà trouvés à 5 km', l.deja ? (total ? pluriel(total, 'relevé') : 'Aucun relevé') : l.deja === false ? 'Inconnu' : vide, deja.length ? esc(deja.slice(0, 3).map(([id, c]) => `${minus(parId[id].nom)} ${c}`).join(', ')) : '')}
-  </ul>
-  ${blocPourquoi(l, e, note, mois)}
-  ${blocMeteo(l, e)}
-  ${blocAutres(l, e)}
-  ${l.manque.length ? `<p class="note">${navigator.onLine ? 'Pas de réponse' : 'Pas de réseau'} pour ${esc(lesCopains(l.manque))}. Toucher à nouveau la carte pour réessayer.</p>` : ''}
-  <p class="note">Une estimation à partir de cartes et de la météo, pas une promesse. La BD Forêt de l’IGN date de 2007 à 2018 : une coupe récente peut manquer. La géologie est au 1/1 000 000.</p>`;
-  return h;
+  ${dehors(l) ? '' : blocEndroit(l, e) + blocMoment(l, e) + blocAutres(l, e)}
+  ${blocDetails(l, e)}
+  ${l.manque.length ? `<p class="note">${navigator.onLine ? 'Pas de réponse' : 'Pas de réseau'} pour ${esc(lesCopains(l.manque))}. Toucher à nouveau la carte pour réessayer.</p>` : ''}`;
 }
 
-function blocVerdict(l, e, note) {
-  const v = note && B.verdictLieu(note.total), m = momentDuLieu(l, e);
-  const mois = new Date().getMonth(), saison = m || { rang: 0, mot: !e.saison[mois] ? 'Hors saison' : l.meteo === false || l.relief === false ? 'Météo indisponible' : 'Lecture de la météo' };
-  const suite = B.prochaineSaison(e, mois);
-  const neige = l.meteo && l.meteo.neige > .03 ? `${nb(l.meteo.neige * 100)} cm de neige au sol` : '';
-  return `<div class="verdict" data-rang="${v ? v.rang : ''}"><div class="vignette teinte-${e.teinte}">${dessin(e.id, e.nom)}</div><div>
-    <p class="titre-verdict">${v ? v.mot : dehors(l) ? 'Hors de France' : l.relief === false || l.foret === false ? 'Pas assez d’informations' : 'Analyse en cours…'}</p><p>${dehors(l) ? 'Pas de note ici : les cartes de forêt et de sous-sol s’arrêtent à la frontière.' : `pour ${article(e.nom)}`}</p>
-    <p class="moment" data-rang="${neige ? 0 : saison.rang}">${neige ? `${saison.mot}, ${neige}` : saison.mot}${saison.rang < 2 && suite !== null && !B.enSaison(e, mois) ? `. Prochaine saison en ${B.MOIS[suite]}` : ''}</p></div></div>`;
+function blocReponse(l, e) {
+  const d = decision(l, e), [cle, titre, raison] = d ? [d.cle, d.titre, d.raison]
+    : dehors(l) ? ['inconnu', 'Hors de France', 'Pas de réponse ici : les cartes de forêt et de sol s’arrêtent à la frontière.']
+    : l.relief === false || l.foret === false ? ['inconnu', 'On ne sait pas', `La carte ${l.foret === false ? 'des forêts' : 'du relief'} ne répond pas.`]
+    : ['attente', 'Un instant…', l.tarde ? 'Le réseau est lent, la lecture continue.' : 'Lecture des arbres, du relief, du sol et de la météo.'];
+  return `<div class="reponse" data-e="${cle}"><span class="portrait"><span class="vignette teinte-${e.teinte}">${dessin(e.id, e.nom)}</span>${signe(cle)}</span><div><small>${e.nom}</small><p class="mot">${titre}</p><p>${raison}</p></div></div>`;
 }
-const momentDuLieu = (l, e) => l.meteo ? B.verdictMoment(B.noterMoment(e, l.meteo, l.meteo.aujourdhui)) : e.meteo ? null : B.verdictMoment(B.noterMoment(e, { jours: [jourLocal()], t: [], p: [] }, 0));
 
-const barre = (nom, v, texte) => `<li><span>${nom}</span><i class="jauge" data-n="${v >= .75 ? 3 : v >= .45 ? 2 : v > .1 ? 1 : 0}"><b style="width:${Math.round(Math.max(.04, v) * 100)}%"></b></i><small>${texte}</small></li>`;
-function blocPourquoi(l, e, n, mois) {
-  if (!n) return '';
-  const m = l.meteo && B.noterMoment(e, l.meteo, l.meteo.aujourdhui), voulu = B.chaleurVoulue(e, B.moisUtile(e, mois));
-  const expo = 1 - (1 - n.expo) / .35;
-  return `<h3>Pourquoi</h3><ul class="jauges">
-    ${barre('Arbres', Math.max(n.arbres, 0), n.arbres >= .75 ? 'ses arbres préférés' : n.arbres >= .45 ? 'arbres possibles' : 'pas ses arbres')}
-    ${barre('Altitude', n.altitude, n.altitude >= .99 ? 'en plein dans sa tranche' : `plutôt entre ${nb(e.alt[1])} et ${metres(e.alt[2])}`)}
-    ${barre('Sol', n.sol, l.roche ? (n.sol >= .75 ? 'lui convient' : n.sol >= .45 ? 'acceptable' : 'défavorable') : 'inconnu')}
-    ${barre('Exposition', expo * n.pente, n.pente < .7 ? 'trop raide pour y chercher' : expo >= .75 ? 'bien orienté' : voulu < 0 ? 'mieux à l’ombre' : 'mieux au soleil')}
-    ${barre('Saison', B.poidsSaison(e, new Date()), e.saison[mois] === 3 ? 'en plein pic' : e.saison[mois] === 2 ? 'bonne période' : e.saison[mois] === 1 ? 'début ou fin de saison' : 'hors saison')}
-    ${e.meteo ? barre('Météo', m?.meteo ?? 0, m ? `${nb(m.p26)} mm et ${dec(m.t20)} °C` : 'en lecture') : ''}
+const vide = '<i class="attente"></i>';
+/** Une ligne : le signe, le critère, ce qu'on a mesuré. L'explication ne vient que si quelque chose cloche. */
+const ligne = (e, nom, valeur, aide = '', jauge = '') => `<li>${signe(e)}<b>${nom}</b><span>${valeur}</span>${e === 'oui' ? '' : jauge + (aide ? `<small>${aide}</small>` : '')}</li>`;
+const titreBloc = (nom, e, mot) => `<h3>${nom}${e ? `<span class="avis" data-e="${e}">${mot}</span>` : ''}</h3>`;
+
+function blocEndroit(l, e) {
+  const n = noter(l, e), s = B.etatsLieu(n), r = l.relief, f = l.foret, rang = n.total === null ? null : B.verdictLieu(n.total).rang, terre = l.roche && l.roche !== 'inconnue' && B.roche(l.roche).sol, aime = ['calcaire', 'neutre', 'acide'].filter(x => e.sol[x] >= .9);
+  const nomForet = f && (f.peuplement === 'hors' && f.lisiere ? 'Lisière de forêt' : B.nomPeuplement(f.peuplement)), soleil = l.soleil ? `, ${l.soleil.aujourdhui ? duree(l.soleil.aujourdhui) + ' de soleil' : 'à l’ombre'}` : '';
+  /** lu : ce qu'a rendu le service, null tant qu'on attend, false s'il ne répond pas. */
+  const critere = (cle, nom, lu, valeur, aide) => valeur ? ligne(s[cle], nom, valeur, aide) : lu === null ? ligne('attente', nom, vide) : ligne('inconnu', nom, 'Inconnu');
+  return `${titreBloc('L’endroit', rang === null ? '' : rang === 3 ? 'oui' : rang === 2 ? 'moyen' : 'non', rang === 3 ? 'Très bon' : rang === 2 ? 'Correct' : 'Pas bon')}<ul class="raisons">
+    ${critere('arbres', 'Arbres', f, nomForet, `Les siens : ${esc(e.copains.slice(0, 3).join(', ').toLowerCase())}`)}
+    ${critere('altitude', 'Altitude', r, r && metres(B.altitudeRonde(e, r.altitude)), `Mieux entre ${nb(e.alt[1])} et ${metres(e.alt[2])}`)}
+    ${critere('sol', 'Sol', l.roche, terre && majuscule(terre), `Mieux sur sol ${aime.join(' ou ')}`)}
+    ${critere('versant', 'Versant', r, r && B.nomExposition(r.pente, r.exposition) + soleil, n.pente < .75 ? (n.pente < .45 ? 'Trop raide pour y chercher' : 'Pente raide') : `Mieux sur un versant ${n.ecart > 0 ? 'moins' : 'plus'} ensoleillé`)}
   </ul>`;
 }
 
-export function graphiqueMeteo(s, repere) {
-  const L = 340, H = 104, bas = 82, n = s.jours.length, pas = L / n, max = Math.max(20, ...s.p.map(v => v || 0));
-  const tMin = Math.min(...s.t.filter(Number.isFinite), 0), tMax = Math.max(...s.t.filter(Number.isFinite), 15), yT = t => 8 + (bas - 16) * (1 - (t - tMin) / (tMax - tMin));
-  const barres = s.p.map((v, i) => v > .2 ? `<rect x="${(i * pas + 1).toFixed(1)}" y="${(bas - v / max * (bas - 8)).toFixed(1)}" width="${(pas - 2).toFixed(1)}" height="${(v / max * (bas - 8)).toFixed(1)}" rx="1.5" class="${i > repere ? 'prevu' : ''}"/>` : '').join('');
-  const pts = s.t.map((t, i) => Number.isFinite(t) ? `${((i + .5) * pas).toFixed(1)},${yT(t).toFixed(1)}` : null).filter(Boolean).join(' ');
-  const x = (repere + 1) * pas;
-  return `<svg class="meteo" viewBox="0 0 ${L} ${H}" role="img" aria-label="Pluie par jour et température moyenne, 32 jours passés et 9 jours à venir"><g class="pluie">${barres}</g><polyline class="temp" points="${pts}"/><line x1="0" x2="${L}" y1="${bas}" y2="${bas}" class="axe"/><line x1="${x}" x2="${x}" y1="2" y2="${bas}" class="jour"/><text x="0" y="${H - 6}">${jourMois(s.jours[0])}</text><text x="${x + 4}" y="${H - 6}" text-anchor="end">aujourd’hui</text><text x="${L}" y="${H - 6}" text-anchor="end">${jourMois(s.jours[n - 1])}</text></svg>`;
+function blocMoment(l, e) {
+  const n = noter(l, e); if (n.total !== null && n.total < B.SEUIL_CORRECT) return ''; // mauvais endroit : le moment ne change rien
+  const m = moment(l, e), s = B.etatsMoment(m), hors = horsSaison(m), neige = l.meteo?.neige || 0, lues = !e.meteo || hors || l.meteo, attend = !lues && l.meteo === null && l.relief !== false, rang = neige > .03 ? 1 : B.verdictMoment(m).rang, veut = B.besoins(e);
+  let meteo = '';
+  if (attend) meteo = ligne('attente', 'Pluie', vide) + ligne('attente', 'Température', vide);
+  else if (!lues) meteo = ligne('inconnu', 'Météo', 'Inconnue');
+  else if (e.meteo && !hors) meteo = ligne(s.pluie, 'Pluie', s.pluie === 'oui' ? 'Assez' : s.pluie === 'moyen' ? 'Un peu juste' : 'Pas assez', `${nb(B.pluieRonde(e, m.p26))} mm tombés, il en faut environ ${nb(veut.pluie)}`, `<i class="jauge" data-e="${s.pluie}"><b style="width:${Math.round(B.borne(m.p26 / veut.pluie, .03) * 100)}%"></b></i>`)
+    + ligne(s.temperature, 'Température', `${nb(m.t20)} °C en moyenne`, `Mieux entre ${nb(veut.min)} et ${nb(veut.max)} °C`);
+  const suite = l.meteo && !hors && neige <= .03 ? B.prevoir(e, l.meteo, jourEnClair) : '';
+  return `${attend ? titreBloc('Le moment') : lues ? titreBloc('Le moment', rang === 3 ? 'oui' : rang === 2 ? 'moyen' : 'non', rang === 3 ? 'Bon' : rang === 2 ? 'Correct' : 'Pas bon') : titreBloc('Le moment', 'inconnu', 'Inconnu')}<ul class="raisons">
+    ${ligne(s.saison, 'Saison', majuscule(B.MOIS[m.mois]), majuscule(B.direSaison(e, m)))}${neige > .03 ? ligne('non', 'Neige', `${nb(neige * 100)} cm au sol`) : ''}${meteo}</ul>
+  ${!e.meteo && !hors ? `<p>${esc(e.pluie)}</p>` : ''}${suite ? `<p class="suite">${suite}</p>` : ''}`;
 }
-function blocMeteo(l, e) {
-  if (!l.meteo) return '';
-  const s = l.meteo, m = e.meteo && B.noterMoment(e, s, s.aujourdhui), jours = []; let pic = 0;
-  for (let i = s.aujourdhui; i < s.jours.length; i++) { const v = B.noterMoment(e, s, i); pic = Math.max(pic, v.total); jours.push(`<li data-n="${v.total >= .6 ? 3 : v.total >= .3 ? 2 : v.total > .02 ? 1 : 0}" title="${dateCourte(s.jours[i])}"><i style="height:${Math.max(6, v.total * 100)}%"></i><span>${new Date(s.jours[i] + 'T12:00').getDate()}</span></li>`); }
-  return `<h3>Météo sur place</h3>${graphiqueMeteo(s, s.aujourdhui)}
-  <p class="legende-meteo"><i class="p"></i>pluie <i class="t"></i>température moyenne</p>
-  ${m ? `<p>${nb(m.p26)} mm tombés en 26 jours, ${dec(m.t20)} °C de moyenne sur 20 jours. Avant de vraies découvertes, il y avait le plus souvent plus de ${nb(e.meteo.p[1])} mm et entre ${nb(e.meteo.t[1])} et ${nb(e.meteo.t[2])} °C.</p>` : `<p>${esc(e.pluie)}</p>`}
-  ${pic < .12 ? `<p class="calme">${B.poidsSaison(e, new Date()) < .05 ? 'Hors saison : rien à attendre' : 'Peu de chances'} d’ici au ${jourMois(s.jours[s.jours.length - 1])}.</p>` : `<h4>Indice de pousse, 10 prochains jours</h4><ol class="jours">${jours.join('')}</ol>`}`;
-}
+
+/** Ce qu'on peut chercher d'autre au même endroit : d'abord maintenant, puis plus tard. */
 function blocAutres(l, e) {
-  if (!l.relief || !l.foret || dehors(l)) return '';
-  const mois = new Date().getMonth();
-  const liste = ESPECES.filter(x => x !== e).map(x => ({ x, n: noter(l, x).total, d: l.deja?.[x.id] || 0 })).filter(o => o.n >= .18).sort((a, b) => b.n - a.n).slice(0, 6);
-  if (!liste.length) return '<h3>Et les autres ?</h3><p>Ce lieu ne ressemble au milieu d’aucune autre espèce suivie.</p>';
-  return `<h3>Et les autres ?</h3><ul class="liste-especes">${liste.map(({ x, n, d }) => `<li><button type="button" data-espece="${x.id}"><span class="mini teinte-${x.teinte}">${dessin(x.id, x.nom)}</span><span><b>${x.nom}</b><small>${B.verdictLieu(n).mot}${B.enSaison(x, mois) ? ', en saison' : ''}${d ? `, ${pluriel(d, 'relevé')} à 5 km` : ''}</small></span><i class="jauge" data-n="${n >= B.SEUIL_BON ? 3 : n >= B.SEUIL_CORRECT ? 2 : 1}"><b style="width:${Math.round(n * 100)}%"></b></i></button></li>`).join('')}</ul>`;
+  if (!l.relief || !l.foret || attendu(l, l.roche) || attendu(l, l.meteo)) return '';
+  const rang = { oui: 0, moyen: 1, attendre: 2 }, liste = ESPECES.filter(x => x !== e).map(x => ({ x, d: decision(l, x) })).filter(o => o.d.cle !== 'non' && (o.d.cle !== 'attendre' || o.d.note >= B.SEUIL_BON)).sort((a, b) => rang[a.d.cle] - rang[b.d.cle] || b.d.note - a.d.note).slice(0, 5);
+  return `<h3>Autres champignons ici</h3>${liste.length ? `<ul class="autres">${liste.map(({ x, d }) => `<li><button type="button" data-espece="${x.id}"><span class="mini teinte-${x.teinte}">${dessin(x.id, x.nom)}</span><b>${x.nom}</b><span class="avis" data-e="${d.cle}">${d.cle === 'attendre' ? majuscule(d.quand) : d.titre}</span></button></li>`).join('')}</ul>` : '<p>Rien d’autre à attendre de cet endroit.</p>'}`;
+}
+
+/** Les mesures exactes, rangées. */
+function blocDetails(l, e) {
+  const r = l.relief, s = l.meteo, m = s && e.meteo && moment(l, e), deja = l.deja ? Object.entries(l.deja).sort((a, b) => b[1] - a[1]) : [], total = deja.reduce((t, d) => t + d[1], 0);
+  const lignes = [
+    s && ['Pluie des 26 derniers jours', `${nb(B.cumul(s, s.aujourdhui).p26)} mm`], s && ['Température moyenne, 20 jours', `${dec(B.cumul(s, s.aujourdhui).t20)} °C`],
+    m && ['Le plus souvent avant une trouvaille', `plus de ${nb(e.meteo.p[1])} mm, ${dec(e.meteo.t[1])} à ${dec(e.meteo.t[2])} °C`],
+    l.soleil && ['Soleil direct aujourd’hui', l.soleil.aujourdhui ? duree(l.soleil.aujourdhui) : 'aucun'], l.soleil && ['Soleil direct mi-octobre', duree(l.soleil.octobre)],
+    r && ['Pente', `${nb(r.pente)}°`], l.roche && ['Sous-sol', esc(B.roche(l.roche).nom)],
+    l.deja && ['Trouvailles connues à 5 km', total ? esc(`${nb(total)} : ${deja.slice(0, 3).map(([id, c]) => `${minus(parId[id].nom)} ${c}`).join(', ')}`) : 'aucune'],
+    ['Position', `${coord(l.lat)} N, ${coord(Math.abs(l.lon))} ${l.lon < 0 ? 'O' : 'E'}`]
+  ].filter(Boolean);
+  return `<details class="plus" data-details${detailsOuverts ? ' open' : ''}><summary>Tous les détails</summary><dl>${lignes.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
+  ${s ? `<h4>La pluie, jour par jour</h4>${graphiquePluie(s, s.aujourdhui)}` : ''}
+  <p class="note">Une estimation à partir de cartes et de la météo, pas une promesse. La carte des forêts date de 2007 à 2018 : une coupe récente peut manquer. Celle du sous-sol est très générale.</p></details>`;
+}
+export function graphiquePluie(s, repere) {
+  const L = 340, H = 96, bas = 72, n = s.jours.length, pas = L / n, max = Math.max(10, ...s.p.map(v => v || 0)), pic = s.p.indexOf(Math.max(...s.p.map(v => v || 0))), x = (repere + 1) * pas, y = v => bas - v / max * (bas - 18);
+  const barres = s.p.map((v, i) => v > .2 ? `<rect x="${(i * pas + 1).toFixed(1)}" y="${y(v).toFixed(1)}" width="${(pas - 2).toFixed(1)}" height="${(bas - y(v)).toFixed(1)}" rx="1.5"${i > repere ? ' class="prevu"' : ''}><title>${jourMois(s.jours[i])} : ${nb(v)} mm</title></rect>` : '').join('');
+  return `<svg class="meteo" viewBox="0 0 ${L} ${H}" role="img" aria-label="Pluie par jour, 32 jours passés et 9 jours à venir"><g class="pluie">${barres}</g><line x1="0" x2="${L}" y1="${bas}" y2="${bas}" class="axe"/><line x1="${x}" x2="${x}" y1="4" y2="${bas}" class="jour"/>${s.p[pic] > .2 ? `<text x="${Math.min(L - 22, Math.max(18, (pic + .5) * pas))}" y="${y(s.p[pic]) - 5}" text-anchor="middle">${nb(s.p[pic])} mm</text>` : ''}<text x="0" y="${H - 6}">${jourMois(s.jours[0])}</text><text x="${x}" y="${H - 6}" text-anchor="end">aujourd’hui</text><text x="${L}" y="${H - 6}" text-anchor="end">prévu</text></svg>`;
 }

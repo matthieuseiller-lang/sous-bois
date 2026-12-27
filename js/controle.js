@@ -6,7 +6,7 @@ import { noterTuile } from './zones.js';
 import { wmts, URL_PLAN } from './sources.js';
 import * as S from './sources.js';
 import * as Base from './base.js';
-import { $, esc, icone, nb, metres, pluriel, jourLocal, annoncer } from './outils.js';
+import { $, esc, icone, signe, nb, metres, pluriel, minus, majuscule, lesCopains, jourLocal, annoncer } from './outils.js';
 
 const LIEU = [45.3415, 5.8152]; // Saint-Pierre-de-Chartreuse
 async function image(modele) {
@@ -59,32 +59,44 @@ export async function comparer(avance = () => {}) {
   return { total: t, par };
 }
 
+/** Une proportion se lit mieux en « 7 fois sur 10 » qu'en pourcentage. */
+const dix = k => `<div class="dix" role="img" aria-label="${k} sur 10">${Array.from({ length: 10 }, (_, i) => `<i${i < k ? ' class="plein"' : ''}></i>`).join('')}</div>`;
+const carte = (e, petit, mot, texte) => `<div class="reponse" data-e="${e}">${signe(e)}<div><small>${petit}</small><p class="mot">${mot}</p>${texte}</div></div>`;
+const surDix = v => Math.round(v.gagne / v.n * 10);
+
 export async function pageControle(page) {
-  page.innerHTML = `<header class="tete-page"><h1>Contrôle</h1><a class="rond" href="#infos" aria-label="Retour">${icone('croix')}</a></header><p class="chapo" id="bilan">Essai de chaque service depuis ce téléphone…</p>
-  <ul class="controle">${ESSAIS.map(([n], i) => `<li id="essai-${i}"><b>${n}</b><span class="doux">En attente</span></li>`).join('')}</ul><div class="rangee"><button type="button" class="bouton plein" data-copier disabled>Copier le résultat</button><button type="button" class="bouton" data-encore>Recommencer</button></div>
-  <h2>La carte dit-elle vrai ?</h2><p id="verite">Compare la note de la carte là où des champignons ont vraiment été trouvés, puis juste à côté. Environ 5 Mo à télécharger.</p><div class="rangee"><button type="button" class="bouton" data-comparer>Comparer</button></div>`;
-  const lignes = [], debut = performance.now(); let rates = 0;
+  page.innerHTML = `<header class="tete-page"><h1>Contrôle</h1><a class="rond" href="#infos" aria-label="Retour">${icone('croix')}</a></header>
+  <h2>L’app marche-t-elle bien ici ?</h2><div id="bilan">${carte('attente', `${ESSAIS.length} essais depuis ce téléphone`, 'Un instant…', '<p>Cartes, météo, trouvailles, carnet.</p>')}</div>
+  <h2>La carte dit-elle vrai ?</h2><div id="verite"><p>L’app compare sa carte à de vraies trouvailles autour de Grenoble. Une minute environ, 5 Mo.</p><div class="rangee"><button type="button" class="bouton plein" data-comparer>Vérifier</button></div></div>
+  <details class="plus"><summary>Le détail des essais</summary><ul class="controle">${ESSAIS.map(([n], i) => `<li id="essai-${i}"><b>${n}</b><span class="doux">En attente</span></li>`).join('')}</ul></details>
+  <div class="rangee"><button type="button" class="bouton" data-copier disabled>Copier le résultat</button><button type="button" class="bouton" data-encore>Recommencer</button></div>`;
+  const lignes = []; let rates = [];
   page.onclick = async e => {
     if (e.target.closest('[data-encore]')) pageControle(page);
     else if (e.target.closest('[data-comparer]')) {
-      const b = e.target.closest('button'), p = $('#verite', page); b.disabled = true; p.textContent = 'Lecture des trouvailles…';
+      const zone = $('#verite', page); zone.innerHTML = carte('attente', 'Vraies trouvailles', 'Un instant…', '<p id="avance">Lecture des trouvailles.</p>');
       try {
-        const { total: t, par } = await comparer((i, n) => { p.textContent = `${nb(i)} trouvailles comparées sur ${nb(n)}…`; }), pc = v => `${nb(v * 100)} %`; if (!t.n) throw new Error('aucune trouvaille lue');
-        const texte = `${nb(t.n)} vraies trouvailles à moins de 100 km de Grenoble : ${pc(t.orange / t.n)} sont dans une zone orange, contre ${pc(t.voisins / t.n)} des points voisins. La carte note mieux le vrai coin que son voisin ${nb(t.gagne / t.n * 100)} fois sur 100 (50 : pas mieux que le hasard).`;
-        const detail = Object.entries(par).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `${parId[k].nom} : ${pluriel(v.n, 'trouvaille')}, ${pc(v.orange / v.n)} contre ${pc(v.voisins / v.n)}, ${nb(v.gagne / v.n * 100)} sur 100`);
-        p.textContent = texte; p.insertAdjacentHTML('afterend', `<ul class="sources">${detail.map(d => `<li>${esc(d)}</li>`).join('')}</ul>`); lignes.push('', texte, ...detail); b.hidden = true;
-      } catch (x) { p.textContent = `Comparaison impossible : ${x.message}.`; b.disabled = false; }
+        const { total: t, par } = await comparer((i, n) => { const a = $('#avance', page); if (a) a.textContent = `${nb(i)} sur ${nb(n)}`; }); if (!t.n) throw new Error('aucune trouvaille lue');
+        const especes = Object.entries(par).sort((a, b) => b[1].n - a[1].n), sures = especes.filter(([, v]) => v.n >= 20), rares = especes.filter(([, v]) => v.n < 20).map(([id]) => minus(parId[id].nom)), k = surDix(t), etat = v => v >= 7 ? 'oui' : v === 6 ? 'moyen' : 'non';
+        // Avec trop peu de trouvailles, le hasard pèse plus que la carte : on ne juge pas.
+        zone.innerHTML = t.n < 30 ? carte('inconnu', 'Vraies trouvailles', 'Trop peu', `<p>${pluriel(t.n, 'trouvaille')} seulement : il en faut au moins 30 pour juger.</p>`)
+          : `${carte(etat(k), `${nb(t.n)} trouvailles près de Grenoble`, `${k} fois sur 10`, `${dix(k)}<p>La carte a choisi le vrai coin plutôt qu’un coin d’à côté. Au hasard : 5 fois sur 10.</p>`)}
+          <p class="suite">${k >= 7 ? 'La carte aide vraiment.' : k === 6 ? 'La carte aide un peu.' : 'La carte n’aide pas encore : ses réglages sont à revoir.'}</p>
+          ${sures.length ? `<details class="plus"><summary>Champignon par champignon</summary><ul class="raisons">${sures.map(([id, v]) => `<li>${signe(etat(surDix(v)))}<b>${parId[id].nom}</b><span>${surDix(v)} sur 10</span></li>`).join('')}</ul>${rares.length ? `<p class="note">Trop peu de trouvailles pour juger : ${esc(lesCopains(rares))}.</p>` : ''}</details>` : ''}`;
+        const pc = v => `${nb(v * 100)} %`;
+        lignes.push('', `Carte et vraies trouvailles : ${nb(t.n)} trouvailles, ${pc(t.gagne / t.n)} de duels gagnés, ${pc(t.orange / t.n)} en zone orange contre ${pc(t.voisins / t.n)} à côté`, ...especes.map(([id, v]) => `${parId[id].nom} : ${v.n}, ${pc(v.gagne / v.n)}, ${pc(v.orange / v.n)} contre ${pc(v.voisins / v.n)}`));
+      } catch (x) { zone.innerHTML = `<p>Vérification impossible : ${esc(x.message)}.</p><div class="rangee"><button type="button" class="bouton" data-comparer>Réessayer</button></div>`; }
     }
     else if (e.target.closest('[data-copier]')) { const t = `Contrôle Sous-bois, ${jourLocal()}\n${navigator.userAgent}\n${innerWidth} x ${innerHeight}, écran ${devicePixelRatio}\n${lignes.join('\n')}`; try { await navigator.clipboard.writeText(t); annoncer('Résultat copié'); } catch { annoncer('Copie refusée : faire une capture d’écran'); } }
   };
   for (const [i, [nom, faire]] of ESSAIS.entries()) {
     const li = $('#essai-' + i, page); if (!li) return;
     const t = performance.now(); let texte, ok = true;
-    try { texte = await faire(); } catch (e) { ok = false; rates++; texte = e.name === 'TimeoutError' ? 'pas de réponse' : e.message; }
+    try { texte = await faire(); } catch (e) { ok = false; texte = e.name === 'TimeoutError' ? 'pas de réponse' : e.message; rates.push([nom, texte]); }
     const ms = Math.round(performance.now() - t); lignes.push(`${ok ? 'OK' : 'RATÉ'} ${nom} : ${texte} (${ms} ms)`);
     if (!li.isConnected) return;
     li.dataset.ok = ok; $('span', li).innerHTML = `${esc(texte)}<small>${nb(ms)} ms</small>`;
   }
-  $('#bilan').textContent = rates ? `${rates} point${rates > 1 ? 's' : ''} à regarder sur ${ESSAIS.length}.` : `Tout répond : ${ESSAIS.length} points contrôlés en ${nb((performance.now() - debut) / 1000)} s.`;
+  $('#bilan', page).innerHTML = rates.length ? carte('moyen', `${ESSAIS.length} essais depuis ce téléphone`, pluriel(rates.length, 'souci'), rates.length < 4 ? rates.map(([n, t]) => `<p>${esc(n)} : ${esc(t)}.</p>`).join('') : `<p>${esc(majuscule(lesCopains(rates.map(([n]) => minus(n)))))}.</p>`) : carte('oui', `${ESSAIS.length} essais depuis ce téléphone`, 'Tout marche', '<p>Cartes, météo, trouvailles et carnet répondent.</p>');
   $('[data-copier]', page).disabled = false;
 }

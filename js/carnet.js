@@ -7,7 +7,7 @@ import { meteoDuJour, lireCommune } from './sources.js';
 import { lireGpx, ecrireGpx } from './gpx.js';
 import * as Base from './base.js';
 import { montrerCoins, montrerSorties, carteSortie, tracer, finirTrace, montrerMoi, carte } from './carte.js';
-import { $, $$, esc, icone, nb, dec, km, metres, duree, pluriel, accord, dateLongue, dateCourte, jourLocal, annoncer, partager } from './outils.js';
+import { $, $$, esc, icone, nb, km, metres, duree, pluriel, accord, dateLongue, dateCourte, jourLocal, annoncer, partager } from './outils.js';
 
 export let coins = [], sorties = [];
 /** Écrit dans le carnet, et le dit si le téléphone refuse. */
@@ -79,7 +79,7 @@ async function completer(s, forcer) {
   if ($('#s-lieu')) $('#s-lieu').textContent = s.lieu;
   if ($('#s-meteo')) $('#s-meteo').innerHTML = texteMeteo(s, forcer && !me);
 }
-const texteMeteo = (s, echec) => { const m = s.meteo; return m ? `<p>Ce jour-là : ${dec(m.min)} à ${dec(m.max)} °C, ${m.pluie ? `${dec(m.pluie)} mm de pluie` : 'pas de pluie'}. Avant la sortie : ${nb(m.p26)} mm en 26 jours, ${dec(m.t20)} °C de moyenne sur 20 jours.</p>` : `<p>${s.lat === null ? 'Placer une trouvaille ou importer une trace pour retrouver la météo.' : echec ? 'La météo ne répond pas pour l’instant.' : 'Pas encore récupérée.'} ${s.lat !== null ? '<button type="button" class="lien" data-meteo>Chercher la météo</button>' : ''}</p>`; };
+const texteMeteo = (s, echec) => { const m = s.meteo; return m ? `<p>Ce jour-là : ${nb(m.min)} à ${nb(m.max)} °C, ${m.pluie >= .5 ? `${nb(m.pluie)} mm de pluie` : 'pas de pluie'}.</p><p class="doux">Les semaines d’avant : ${nb(m.p26)} mm de pluie, ${nb(m.t20)} °C en moyenne.</p>` : `<p>${s.lat === null ? 'Placer une trouvaille ou importer une trace pour retrouver la météo.' : echec ? 'La météo ne répond pas pour l’instant.' : 'Pas encore récupérée.'} ${s.lat !== null ? '<button type="button" class="lien" data-meteo>Chercher la météo</button>' : ''}</p>`; };
 const listeTrouvailles = s => s.trouvailles.map((t, i) => `<li><span class="mini teinte-${parId[t.espece].teinte}">${dessin(t.espece, '')}</span><span class="txt"><b>${parId[t.espece].nom}</b><small>${esc(t.quantite) || 'Quantité non notée'}</small></span><button type="button" class="rond petit" data-placer="${i}" aria-label="Placer sur la carte" ${t.lat ? 'data-ok' : ''}>${icone('repere')}</button><button type="button" class="rond petit" data-enlever="${i}" aria-label="Enlever">${icone('croix')}</button></li>`).join('');
 /** Les photos sont gardées en octets bruts : Safari refuse parfois les Blobs dans sa base, en navigation privée par exemple. */
 const enBlob = v => v instanceof Blob ? v : new Blob([v], { type: 'image/jpeg' }), octets = v => v instanceof Blob ? v.arrayBuffer() : v;

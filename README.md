@@ -12,7 +12,7 @@ En ligne : https://matthieuseiller-lang.github.io/sous-bois/
 ## Ce qu'elle fait
 
 - **Carte** : plan IGN, IGN 1/25 000, photo aérienne, types de forêt, géologie, et les zones favorables à l'espèce choisie.
-- **Fiche d'un lieu** : toucher la carte donne altitude, arbres, exposition, soleil, sous-sol, météo des dernières semaines, relevés voisins, et une note expliquée.
+- **Fiche d'un lieu** : toucher la carte donne une réponse (« On y va », « À tenter », « Pas maintenant », « Pas ici ») et sa raison, puis la liste des critères : arbres, altitude, sol, versant, saison, pluie, température. Les mesures exactes sont rangées dessous.
 - **Espèces** : 14 fiches (saison, arbres et plantes, terrain, altitude, météo de pousse, confusions), chacune avec ses sources et ce qui reste à confirmer.
 - **Alertes** : signalements iNaturalist dans une zone de veille, avec pastille quand il y a du nouveau.
 - **Carnet** : sorties avec trace GPX (importée ou enregistrée), météo, trouvailles, photos, commentaires, et coins gardés.
@@ -24,6 +24,8 @@ Le carnet reste sur le téléphone. Pour analyser un lieu ou retrouver la mété
 ## Le code
 
 Aucune compilation : du HTML, du CSS et des modules JavaScript.
+
+Règle d'affichage : une réponse d'abord, une raison en une phrase, les chiffres seulement si on les demande. Vert, jaune et gris veulent dire la même chose partout. L'orange ne sert qu'à la carte, le rouge qu'au danger. La réponse, ses raisons et les chiffres montrés ne doivent jamais se contredire : `tests/biotope.test.mjs` le vérifie sur plus d'un million de situations.
 
 | Fichier | Rôle |
 | --- | --- |
